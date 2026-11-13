@@ -77,7 +77,33 @@ data class ChatUiState(
     val attachedFiles: List<FileAttachment> = emptyList(), // для retry
 )
 
+/**
+ * Состояние блока размышлений текущего ответа.
+ *
+ * [preview] и [chars] обновляются часто (~5 раз/с) и не требуют склейки всей строки,
+ * [text] — полный текст: только при раскрытии блока и по завершении ответа.
+ */
+@Immutable
+data class ThinkingUiState(
+    val preview: String = "",
+    val chars: Int = 0,
+    val isStreaming: Boolean = false,
+    val text: String = "",
+)
+
 private const val RETRY_REPLACE_TIMEOUT_MS = 120_000L
+
+/** Интервал обновления меты блока размышлений (preview + счётчик символов). */
+private const val THINKING_META_INTERVAL_NS = 200_000_000L
+
+/** Интервал обновления полного текста размышлений, пока блок раскрыт. */
+private const val THINKING_TEXT_INTERVAL_NS = 300_000_000L
+
+/** Сколько последних символов сканировать для превью. */
+private const val THINKING_PREVIEW_TAIL = 200
+
+/** Сколько символов превью показывать в свёрнутом блоке. */
+private const val THINKING_PREVIEW_CHARS = 120
 
 class ChatViewModel(
     private val shareService: ShareService,
@@ -91,9 +117,15 @@ class ChatViewModel(
 
     private val _isSending = MutableStateFlow(false)
     private val _isStreamingResponse = MutableStateFlow(false)
-    /** Накопленный reasoning текущего ответа (в БД не сохраняется). */
-    private val _thinking = MutableStateFlow("")
-    val thinking: kotlinx.coroutines.flow.StateFlow<String> get() = _thinking
+    /** Размышления текущего ответа: мета обновляется часто, полный текст — по требованию UI. */
+    private val _thinking = MutableStateFlow(ThinkingUiState())
+    val thinking: StateFlow<ThinkingUiState> get() = _thinking
+
+    /** Авторитетный буфер reasoning текущего ответа (единственный источник текста). */
+    private val reasoningBuffer = StringBuilder()
+    private var thinkingExpanded = false
+    private var lastThinkingMetaAt = 0L
+    private var lastThinkingTextAt = 0L
     private val _uiEvents = MutableSharedFlow<ChatUiEvent>()
     val uiEvents: SharedFlow<ChatUiEvent> = _uiEvents.asSharedFlow()
 
@@ -247,7 +279,16 @@ class ChatViewModel(
             uiState.collect { state ->
                 if (state.isStreamingResponse || state.isSending) return@collect
                 val stored = state.messages.lastOrNull { it.role != ChatRole.USER }?.reasoning.orEmpty()
-                if (stored != _thinking.value && stored.isNotBlank()) _thinking.value = stored
+                if (stored.isNotBlank() && stored != _thinking.value.text) {
+                    reasoningBuffer.setLength(0)
+                    reasoningBuffer.append(stored)
+                    _thinking.value = ThinkingUiState(
+                        preview = thinkingPreview(stored),
+                        chars = stored.length,
+                        isStreaming = false,
+                        text = stored,
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -373,10 +414,8 @@ class ChatViewModel(
                 currentRequestJob = viewModelScope.launch {
                     val startedAt = System.nanoTime()
                     var firstActivityAt: Long? = null
-                    val reasoning = StringBuilder()
                     try {
-                        _thinking.value = ""
-                        var lastEmit = 0L
+                        resetThinking()
                         interactor.sendMessageWithFallback(
                             conversationId = convId,
                             userMessageText = textToSend,
@@ -384,13 +423,7 @@ class ChatViewModel(
                             skipUserMessageCreation = skipUserMessageCreation,
                             onReasoning = { chunk ->
                                 if (firstActivityAt == null) firstActivityAt = System.nanoTime()
-                                reasoning.append(chunk)
-                                val now = System.nanoTime()
-                                // Троттлинг: reasoning приходит мелкими чанками, UI обновляем ~5 раз в секунду.
-                                if (now - lastEmit > 200_000_000L) {
-                                    lastEmit = now
-                                    _thinking.value = reasoning.toString()
-                                }
+                                appendReasoning(chunk)
                             }
                         )
                     } catch (e: CancellationException) {   // propagate cancellation
@@ -402,8 +435,8 @@ class ChatViewModel(
                         if (filesToSend.isNotEmpty()) _attachedFiles.value = filesToSend
                         _uiEvents.emit(ChatUiEvent.ShowError(e))
                     } finally {
-                        // Досылаем хвост reasoning: иначе последний throttled-фрагмент теряется.
-                        _thinking.value = reasoning.toString()
+                        // Фиксируем полный текст reasoning: иначе последний throttled-фрагмент теряется.
+                        finishThinking()
                         val endedAt = System.nanoTime()
                         val totalMs = (endedAt - startedAt) / 1_000_000
                         val generationMs = ((endedAt - (firstActivityAt ?: startedAt)) / 1_000_000).coerceAtLeast(1)
@@ -430,6 +463,64 @@ class ChatViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Раскрытие блока размышлений в UI.
+     * Пока блок свернут, полный текст не пересобирается на каждом чанке.
+     */
+    fun setThinkingExpanded(expanded: Boolean) {
+        thinkingExpanded = expanded
+        if (!expanded) return
+        lastThinkingTextAt = System.nanoTime()
+        _thinking.value = _thinking.value.copy(text = reasoningBuffer.toString())
+    }
+
+    /** Последний непустой фрагмент размышлений; сканируется только хвост строки. */
+    private fun thinkingPreview(source: CharSequence): String {
+        val start = (source.length - THINKING_PREVIEW_TAIL).coerceAtLeast(0)
+        return source.subSequence(start, source.length).toString()
+            .trim()
+            .lineSequence()
+            .lastOrNull { it.isNotBlank() }
+            ?.trim()
+            ?.takeLast(THINKING_PREVIEW_CHARS)
+            .orEmpty()
+    }
+
+    /** Новый чанк reasoning: мета обновляется часто, полный текст — только если блок раскрыт. */
+    private fun appendReasoning(chunk: String) {
+        reasoningBuffer.append(chunk)
+        val now = System.nanoTime()
+        if (now - lastThinkingMetaAt >= THINKING_META_INTERVAL_NS) {
+            lastThinkingMetaAt = now
+            _thinking.value = _thinking.value.copy(
+                preview = thinkingPreview(reasoningBuffer),
+                chars = reasoningBuffer.length,
+            )
+        }
+        if (thinkingExpanded && now - lastThinkingTextAt >= THINKING_TEXT_INTERVAL_NS) {
+            lastThinkingTextAt = now
+            _thinking.value = _thinking.value.copy(text = reasoningBuffer.toString())
+        }
+    }
+
+    /** Начало нового ответа. */
+    private fun resetThinking() {
+        reasoningBuffer.setLength(0)
+        lastThinkingMetaAt = 0L
+        lastThinkingTextAt = 0L
+        _thinking.value = ThinkingUiState(isStreaming = true)
+    }
+
+    /** Завершение ответа: фиксируем полный текст для раскрытия и истории. */
+    private fun finishThinking() {
+        _thinking.value = ThinkingUiState(
+            preview = thinkingPreview(reasoningBuffer),
+            chars = reasoningBuffer.length,
+            isStreaming = false,
+            text = reasoningBuffer.toString(),
+        )
     }
 
     fun cancelCurrentRequest() {

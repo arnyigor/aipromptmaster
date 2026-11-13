@@ -65,6 +65,12 @@ class LLMInteractor(
          * Текст плейсхолдера для сообщения "Думает..."
          */
         const val THINKING_PLACEHOLDER = "Думает..."
+
+        /** Интервал checkpoint-записи reasoning в БД. */
+        const val REASONING_CHECKPOINT_MS = 1500L
+
+        /** Порог по размеру: checkpoint вне очереди, если накопилось столько символов. */
+        const val REASONING_CHECKPOINT_CHARS = 8192
     }
 
     override suspend fun createNewConversation(title: String): String =
@@ -276,6 +282,7 @@ class LLMInteractor(
         // чтобы восстановить блок после перезапуска и не нагружать Room каждым чанком.
         val reasoningBuffer = StringBuilder()
         var lastReasoningWrite = 0L
+        var savedReasoningChars = 0
         try {
 
             val generation = getChatGeneration(chatId).checked()
@@ -320,8 +327,13 @@ class LLMInteractor(
                                 onReasoning(chunk)
                                 reasoningBuffer.append(chunk)
                                 val now = System.currentTimeMillis()
-                                if (now - lastReasoningWrite >= 400L) {
+                                // Checkpoint редко (1.5 с) или по объёму: переписывать всю строку
+                                // reasoning в Room на каждый чанк слишком дорого.
+                                if (now - lastReasoningWrite >= REASONING_CHECKPOINT_MS ||
+                                    reasoningBuffer.length - savedReasoningChars >= REASONING_CHECKPOINT_CHARS
+                                ) {
                                     lastReasoningWrite = now
+                                    savedReasoningChars = reasoningBuffer.length
                                     val snapshot = reasoningBuffer.toString()
                                     historyRepository.updateMessageReasoning(assistantMsgId, snapshot, snapshot.length)
                                 }
@@ -386,8 +398,16 @@ class LLMInteractor(
 
         } catch (e: Exception) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                if (partialResponse.isBlank()) historyRepository.deleteMessage(assistantMsgId)
-                else historyRepository.updateMessageContent(assistantMsgId, partialResponse.toString().trim() + "\n\n_Ответ прерван._")
+                if (partialResponse.isBlank()) {
+                    historyRepository.deleteMessage(assistantMsgId)
+                } else {
+                    historyRepository.updateMessageContent(assistantMsgId, partialResponse.toString().trim() + "\n\n_Ответ прерван._")
+                    // Досохраняем reasoning: при отмене/обрыве последний checkpoint мог не дойти.
+                    if (reasoningBuffer.isNotEmpty() && savedReasoningChars != reasoningBuffer.length) {
+                        val snapshot = reasoningBuffer.toString()
+                        historyRepository.updateMessageReasoning(assistantMsgId, snapshot, snapshot.length)
+                    }
+                }
             }
             throw e
         }

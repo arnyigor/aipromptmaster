@@ -32,8 +32,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import kotlin.math.roundToLong
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -319,6 +317,7 @@ fun ChatRoute(
         clearInput = viewModel::clearInput,
         cancelCurrentRequest = viewModel::cancelCurrentRequest,
         removeAttachedFile = viewModel::removeAttachedFile,
+        onThinkingExpandedChange = viewModel::setThinkingExpanded,
         onAttachClick = {
             // Запускаем file picker для текстовых файлов и изображений
             filePickerLauncher.launch("*/*")
@@ -444,7 +443,7 @@ private fun DomainError.fullMessage(context: Context): String {
 @Composable
 fun ChatScreen(
     uiState: ChatUiState,
-    thinking: String = "",
+    thinking: ThinkingUiState = ThinkingUiState(),
     inputText: String = "",
     attachedFiles: List<FileAttachment>,
     responseMetrics: ResponseMetrics? = null,
@@ -458,6 +457,7 @@ fun ChatScreen(
     removeAttachedFile: (String) -> Unit = {},
     onAttachClick: () -> Unit = {},
     onCopyText: (String) -> Unit = {},
+    onThinkingExpandedChange: (Boolean) -> Unit = {},
     onRetryMessage: () -> Unit = {},
     onEditMessage: (String) -> Unit = {},
     onShareMessage: (String) -> Unit = {},
@@ -529,6 +529,7 @@ fun ChatScreen(
                 thinking = thinking,
                 responseMetrics = responseMetrics,
                 onCopyText = onCopyText,
+                onThinkingExpandedChange = onThinkingExpandedChange,
                 onRetryMessage = onRetryMessage,
                 onEditMessage = onEditMessage,
                 onShareMessage = onShareMessage,
@@ -543,9 +544,10 @@ fun ChatScreen(
 @Composable
 fun ChatContent(
     uiState: ChatUiState,
-    thinking: String = "",
+    thinking: ThinkingUiState = ThinkingUiState(),
     responseMetrics: ResponseMetrics? = null,
     onCopyText: (String) -> Unit = {},
+    onThinkingExpandedChange: (Boolean) -> Unit = {},
     onRetryMessage: () -> Unit = {},
     onEditMessage: (String) -> Unit = {},
     onShareMessage: (String) -> Unit = {},
@@ -614,9 +616,10 @@ fun ChatContent(
                     message = message,
                     isStreaming = isStreaming,
                     isLast = isLast,
-                    thinking = if (isLast && message.role != ChatRole.USER) thinking else "",
+                    thinking = if (isLast && message.role != ChatRole.USER) thinking else ThinkingUiState(),
                     metrics = if (isLast && message.role != ChatRole.USER) responseMetrics else null,
                     onCopy = { onCopyText(it) },
+                    onThinkingExpanded = onThinkingExpandedChange,
                     onRetry = onRetryMessage,
                     onEdit = { onEditMessage(message.content) },
                     onShare = { onShareMessage(message.content) },
@@ -766,9 +769,10 @@ fun MessageBubble(
     message: ChatMessage,
     isStreaming: Boolean,
     isLast: Boolean,
-    thinking: String = "",
+    thinking: ThinkingUiState = ThinkingUiState(),
     metrics: ResponseMetrics? = null,
     onCopy: (String) -> Unit,
+    onThinkingExpanded: (Boolean) -> Unit = {},
     onRetry: () -> Unit,
     onEdit: () -> Unit,
     onShare: () -> Unit,
@@ -785,8 +789,8 @@ fun MessageBubble(
         content,
         isSending,
         isStreaming,
-        thinking
-    ) { derivedStateOf { content.isBlank() && thinking.isBlank() && (isSending || isStreaming) } }
+        thinking.chars
+    ) { derivedStateOf { content.isBlank() && thinking.chars == 0 && (isSending || isStreaming) } }
 
     Row(
         modifier = Modifier
@@ -819,8 +823,13 @@ fun MessageBubble(
             }
             com.arny.sharedui.ChatBubbleSurface(isUser = isUser) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    if (!isUser && thinking.isNotBlank()) {
-                        ThinkingBlock(text = thinking, streaming = isStreaming)
+                    if (!isUser && thinking.chars > 0) {
+                        ThinkingBlock(
+                            state = thinking,
+                            streaming = isStreaming,
+                            onCopy = onCopy,
+                            onExpandedChange = onThinkingExpanded,
+                        )
                         Spacer(modifier = Modifier.height(6.dp))
                     }
                     if (showTypingIndicator) {
@@ -1170,28 +1179,74 @@ fun ErrorBanner(error: String?, onDismiss: () -> Unit) {
 
 
 
+/** В UI рендерим только хвост длинных размышлений: полный текст остаётся в БД и в копировании. */
+private const val THINKING_RENDER_TAIL = 12_000
+
+/** Размер куска текста для ленивого рендера размышлений. */
+private const val THINKING_CHUNK_CHARS = 1_200
+
+/**
+ * Режет текст на куски ≤ maxChars, не разрывая суррогатную пару и предпочитая границу строки.
+ */
+internal fun splitThinkingChunks(text: String, maxChars: Int = THINKING_CHUNK_CHARS): List<String> {
+    if (text.length <= maxChars) return listOf(text)
+    val chunks = ArrayList<String>(text.length / maxChars + 1)
+    var start = 0
+    while (start < text.length) {
+        var end = (start + maxChars).coerceAtMost(text.length)
+        if (end < text.length && Character.isHighSurrogate(text[end - 1])) end -= 1
+        if (end < text.length) {
+            val lineBreak = text.lastIndexOf('\n', end - 1)
+            if (lineBreak > start) end = lineBreak + 1
+        }
+        if (end <= start) end = (start + maxChars).coerceAtMost(text.length)
+        chunks += text.substring(start, end)
+        start = end
+    }
+    return chunks
+}
+
 /** Блок размышлений модели (reasoning_content). Свёрнут, пока модель не думает. */
 @Composable
-private fun ThinkingBlock(text: String, streaming: Boolean) {
+private fun ThinkingBlock(
+    state: ThinkingUiState,
+    streaming: Boolean,
+    onCopy: (String) -> Unit,
+    onExpandedChange: (Boolean) -> Unit,
+) {
     // По умолчанию свёрнут: заголовок + одна строка с последним фрагментом размышления.
     var expanded by remember { mutableStateOf(false) }
-    val preview = remember(text) {
-        text.trim().lineSequence().lastOrNull { it.isNotBlank() }?.trim()?.takeLast(120).orEmpty()
-    }
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = MaterialTheme.shapes.small,
-        modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                expanded = !expanded
+                onExpandedChange(expanded)
+            },
     ) {
         Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Info, null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = (if (streaming) "Думает…" else "Размышления модели") + " · ${text.length} симв.",
+                    text = (if (streaming) "Думает…" else "Размышления модели") + " · ${state.chars} симв.",
                     style = MaterialTheme.typography.labelMedium,
                 )
                 Spacer(modifier = Modifier.weight(1f))
+                if (expanded && state.text.isNotBlank()) {
+                    IconButton(
+                        onClick = { onCopy(state.text) },
+                        modifier = Modifier.size(24.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.ContentCopy,
+                            contentDescription = "Копировать размышления",
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
                 Icon(
                     if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = if (expanded) "Свернуть" else "Развернуть",
@@ -1199,23 +1254,65 @@ private fun ThinkingBlock(text: String, streaming: Boolean) {
                 )
             }
             if (expanded) {
+                ThinkingText(text = state.text)
+            } else if (state.preview.isNotBlank()) {
                 Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .heightIn(max = 240.dp)
-                        .verticalScroll(rememberScrollState()),
-                )
-            } else if (preview.isNotBlank()) {
-                Text(
-                    text = preview,
+                    text = state.preview,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Развёрнутый текст размышлений: куски в LazyColumn ограниченной высоты,
+ * чтобы сотни тысяч символов не раскладывались целиком за один проход.
+ */
+@Composable
+private fun ThinkingText(text: String) {
+    val truncated = text.length > THINKING_RENDER_TAIL
+    val visible = remember(text) {
+        if (truncated) text.takeLast(THINKING_RENDER_TAIL) else text
+    }
+    val chunks = remember(visible) { splitThinkingChunks(visible) }
+    val chunkState = rememberLazyListState()
+    val atTail by remember {
+        derivedStateOf {
+            val info = chunkState.layoutInfo
+            val visibleItems = info.visibleItemsInfo
+            visibleItems.isEmpty() || visibleItems.last().index >= info.totalItemsCount - 1
+        }
+    }
+
+    // Стрим догоняется по хвосту, но только пока читатель сам у конца.
+    LaunchedEffect(chunks.size) {
+        if (chunks.isNotEmpty() && atTail) chunkState.scrollToItem(chunks.lastIndex)
+    }
+
+    Column(modifier = Modifier.padding(top = 4.dp).fillMaxWidth()) {
+        if (truncated) {
+            Text(
+                text = "… Показан конец рассуждения. Полный текст — кнопка копирования.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        LazyColumn(
+            state = chunkState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 280.dp),
+        ) {
+            items(chunks.size) { index ->
+                Text(
+                    text = chunks[index],
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
