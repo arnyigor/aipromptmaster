@@ -282,4 +282,24 @@ internal class LLMInteractorTest {
 
         assertTrue(observed.any { it.id == "c1" })
     }
+
+    @Test
+    fun `export includes reasoning only when requested`() = runTest {
+        val interactor = createInteractor()
+        coEvery { historyRepo.getConversation("c1") } returns Conversation(
+            id = "c1", title = "Chat", systemPrompt = null
+        )
+        coEvery { historyRepo.getFullHistory("c1") } returns listOf(
+            ChatMessage(id = "u1", role = ChatRole.USER, content = "вопрос"),
+            ChatMessage(id = "a1", role = ChatRole.ASSISTANT, content = "ответ", reasoning = "мои размышления")
+        )
+
+        val withReasoning = interactor.getFullChatForExport("c1")
+        assertTrue("вопрос" in withReasoning && "ответ" in withReasoning)
+        assertTrue("мои размышления" in withReasoning)
+
+        val withoutReasoning = interactor.getFullChatForExport("c1", includeReasoning = false)
+        assertTrue("ответ" in withoutReasoning)
+        assertTrue("мои размышления" !in withoutReasoning)
+    }
 }

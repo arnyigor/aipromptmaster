@@ -111,7 +111,7 @@ class LLMInteractor(
         historyRepository.cleanStreamingBuffer()
     }
 
-    override suspend fun getFullChatForExport(conversationId: String): String {
+    override suspend fun getFullChatForExport(conversationId: String, includeReasoning: Boolean): String {
         val conversation = historyRepository.getConversation(conversationId)
             ?: throw DomainError.local(R.string.dialog_not_found) // Или вернуть строку с ошибкой
 
@@ -194,6 +194,15 @@ class LLMInteractor(
 
                 if (content.isNotBlank()) {
                     stringBuilder.append("$content\n\n")
+                }
+
+                // Размышления модели: в контекст запросов не уходят, в экспорт — только по флагу.
+                if (includeReasoning) {
+                    message.reasoning?.takeIf { it.isNotBlank() }?.let { reasoning ->
+                        stringBuilder.append("<details><summary>🧠 Размышления модели</summary>\n\n")
+                        stringBuilder.append(reasoning.trim())
+                        stringBuilder.append("\n\n</details>\n\n")
+                    }
                 }
 
                 // Добавляем информацию о файле, если он есть

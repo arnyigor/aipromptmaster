@@ -96,9 +96,10 @@ interface ILLMInteractor {
      * Получает полную историю чата для экспорта.
      *
      * @param conversationId ID диалога.
+     * @param includeReasoning Включать ли размышления модели (reasoning) в выгрузку.
      * @return Отформатированная строка с полной историей чата.
      */
-    suspend fun getFullChatForExport(conversationId: String): String
+    suspend fun getFullChatForExport(conversationId: String, includeReasoning: Boolean = true): String
 
     /**
      * Отменяет текущий активный запрос к LLM

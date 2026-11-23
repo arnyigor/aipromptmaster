@@ -61,8 +61,10 @@ class PromptListFiltersTest {
     }
 
     private val vmClass = PromptListViewModel::class.java
-    private val filterMethod = vmClass.declaredMethods.first { it.name.contains("getFilteredPrompts") }.apply { isAccessible = true }
-    private val sortMethod = vmClass.declaredMethods.first { it.name.contains("getSortedPrompts") }.apply { isAccessible = true }
+    private val filterMethod = vmClass.declaredMethods
+        .first { it.name == "getFilteredPrompts" && it.parameterCount == 2 }.apply { isAccessible = true }
+    private val sortMethod = vmClass.declaredMethods
+        .first { it.name == "getSortedPrompts" && it.parameterCount == 2 }.apply { isAccessible = true }
 
     private fun PromptListViewModel.filter(state: PromptListUiState): List<Prompt> =
         @Suppress("UNCHECKED_CAST")

@@ -136,7 +136,10 @@ interface PromptDao {
         val deletable = ids.filter { id ->
             existing[id]?.let { !it.isLocal && !it.isFavorite && it.notes.isBlank() } == true
         }
+        // Защита: удалённое по manifest не должно вернуться из того же архива,
+        // поэтому сначала вставляем выжившие, потом удаляем (REPLACE не复活 deletable).
+        val survivors = merged.filterNot { it.id in deletable }
+        insertPrompts(survivors)
         if (deletable.isNotEmpty()) deletePromptsByIds(deletable)
-        insertPrompts(merged)
     }
 }
