@@ -21,3 +21,16 @@ and retained favorite during catalog updates. Both instrumentation tests passed.
 Six new unit tests cover ZIP safety; all 33 active Android unit tests passed.
 Lint and debug APK assembly passed. LLMInteractorTest is entirely commented out
 and is not counted as executed chat coverage.
+
+## Released 2.0.0 upgrade check (verified 2026-11-23)
+
+The published 2.0.0 APK (schema v6) still registered `.fallbackToDestructiveMigration()`
+and no 4→5 migration, so opening a schema v1 database wiped `prompts` (reproduced on an
+emulator: seeded legacy prompt was gone, table empty, `user_version=6`, no crash).
+
+Current sources were verified with the same scenario: installing the current build over a
+seeded schema v1 database migrates to v10 and keeps the personal prompt
+(`_id=seed-personal`, `user_version=10`, row present after launch).
+
+Release gate: never ship a build with `fallbackToDestructiveMigration()`; the guard is the
+instrumented `DatabaseMigrationTest` (schemas 1–3 → latest, rows preserved).
