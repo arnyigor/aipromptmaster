@@ -242,7 +242,9 @@ class LLMInteractor(
         skipUserMessageCreation: Boolean,
         onReasoning: (String) -> Unit
     ) {
-        val chatId = conversationId ?: throw DomainError.local(R.string.error_no_conversation_id)
+        // ViewModel создаёт чат заранее (ensureConversationExists); здесь — совместимость для прямых вызовов.
+        val chatId = conversationId
+            ?: historyRepository.createNewConversation(userMessageText.take(40).ifEmpty { "Новый чат" })
 
         // --- ЛОГИКА СОХРАНЕНИЯ (Save Logic) ---
         // ШАГ 1: Сохраняем сообщение пользователя (если не skip)
@@ -373,9 +375,16 @@ class LLMInteractor(
                 // 3. По успешному завершении стрима
                 val finalContentStr = finalContent.toString().trim()
 
-                // Удаляем плейсхолдер если контент пустой
+                // Удаляем плейсхолдер только если нет ни ответа, ни размышлений:
+                // иначе reasoning пропадал вместе с сообщением.
                 if (finalContentStr.isBlank() || finalContentStr == THINKING_PLACEHOLDER) {
-                    historyRepository.deleteMessage(assistantMsgId)
+                    if (reasoningBuffer.isNotEmpty()) {
+                        val snapshot = reasoningBuffer.toString()
+                        historyRepository.updateMessageReasoning(assistantMsgId, snapshot, snapshot.length)
+                        historyRepository.updateMessageContent(assistantMsgId, "")
+                    } else {
+                        historyRepository.deleteMessage(assistantMsgId)
+                    }
                 } else {
                     // Обновляем контент финально (уже тримированный)
                     historyRepository.updateMessageContent(assistantMsgId, finalContentStr)
@@ -399,7 +408,14 @@ class LLMInteractor(
         } catch (e: Exception) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 if (partialResponse.isBlank()) {
-                    historyRepository.deleteMessage(assistantMsgId)
+                    if (reasoningBuffer.isEmpty()) {
+                        historyRepository.deleteMessage(assistantMsgId)
+                    } else {
+                        // Отмена/обрыв после reasoning, но до ответа: сохраняем размышления.
+                        val snapshot = reasoningBuffer.toString()
+                        historyRepository.updateMessageContent(assistantMsgId, "")
+                        historyRepository.updateMessageReasoning(assistantMsgId, snapshot, snapshot.length)
+                    }
                 } else {
                     historyRepository.updateMessageContent(assistantMsgId, partialResponse.toString().trim() + "\n\n_Ответ прерван._")
                     // Досохраняем reasoning: при отмене/обрыве последний checkpoint мог не дойти.
@@ -448,89 +464,6 @@ class LLMInteractor(
                 )
             )
         }
-    }
-
-    /**
-     * Общий метод обработки потоков чата.
-     *
-     * @param streamFlow Flow, который будет эмитить `DataResult<StreamResult>` от модели.
-     * @param messageId id сообщения в БД, куда писать промежуточные результаты и UI‑буфер.
-     */
-    private suspend fun runStreaming(
-        streamFlow: Flow<DataResult<StreamResult>>,
-        messageId: String
-    ) {
-        // Буфер для отображения в UI во время потока
-        var fullContent = ""
-
-        // Инициализируем пустой буфер, чтобы пользователь видел "пробел" сразу.
-        historyRepository.updateStreamingBuffer(mapOf(messageId to ""))
-
-        // Переменная, куда будем сохранять первый возникший DomainError (если он появится)
-        var firstDomainError: DomainError? = null
-
-        streamFlow
-            .onStart { /* ничего не делаем – буфер уже пуст */ }
-            .onCompletion { cause ->
-                // Убираем запись из буфера, чтобы UI перестало показывать "пустую" строку.
-                historyRepository.updateStreamingBuffer(
-                    historyRepository.observeStreamingBuffer().value - messageId
-                )
-
-                when {
-                    // Если поток был отменён – пробрасываем исключение дальше,
-                    // чтобы ViewModel смогла корректно обработать cancel().
-                    cause is CancellationException -> throw cause
-
-                    // Если ранее в потоке уже возникло DataResult.Error, он хранится в firstDomainError.
-                    firstDomainError != null -> throw firstDomainError!!
-
-                    // Любая другая причина завершения – считаем ошибкой сервера.
-                    cause != null -> throw DomainError.Generic(
-                        cause.localizedMessage ?: "Unknown error"
-                    )
-
-                    // Поток завершился без ошибок:
-                    // если fullContent пустой, это действительно "пустой ответ" от модели,
-                    // иначе всё ок и ничего не делаем.
-                    fullContent.isEmpty() ->
-                        throw DomainError.Generic("Stream completed without emitting any data.")
-
-                    else -> {
-                        /* успешное завершение – просто продолжаем работу */
-                    }
-                }
-            }
-            .collect { result ->
-                when (result) {
-                    is DataResult.Success -> {
-                        // Добавляем новый кусок к полному ответу.
-                        fullContent += result.data.content
-
-                        // Обновляем буфер, чтобы пользователь видел прогресс в реальном времени.
-                        historyRepository.updateStreamingBuffer(
-                            historyRepository.observeStreamingBuffer().value + (messageId to fullContent)
-                        )
-                    }
-
-                    is DataResult.Error -> {
-                        // Запоминаем первый возникший DomainError; он будет брошен в onCompletion.
-                        if (firstDomainError == null) firstDomainError = result.error
-                    }
-
-                    DataResult.Loading -> { /* игнорируем – поток уже загружает данные */
-                    }
-                }
-            }
-
-        // Если дошли до сюда без исключений, значит всё прошло успешно.
-        // Тримим контент перед сохранением в БД
-        val trimmedContent = fullContent.trim()
-        if (trimmedContent.isBlank()) {
-            // Если контент пустой после трима - не сохраняем
-            return
-        }
-        historyRepository.updateMessageContent(messageId, trimmedContent)
     }
 
     /**

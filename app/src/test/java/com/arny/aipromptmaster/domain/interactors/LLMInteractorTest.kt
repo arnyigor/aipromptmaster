@@ -1,12 +1,13 @@
 package com.arny.aipromptmaster.domain.interactors
 
-/*
 import com.arny.aipromptmaster.domain.models.Chat
 import com.arny.aipromptmaster.domain.models.ChatMessage
 import com.arny.aipromptmaster.domain.models.ChatRole
 import com.arny.aipromptmaster.domain.models.Conversation
 import com.arny.aipromptmaster.domain.models.DataResult
 import com.arny.aipromptmaster.domain.models.FileAttachment
+import com.arny.aipromptmaster.domain.models.LlmModel
+import com.arny.aipromptmaster.domain.models.StreamResult
 import com.arny.aipromptmaster.domain.models.errors.DomainError
 import com.arny.aipromptmaster.domain.repositories.IChatHistoryRepository
 import com.arny.aipromptmaster.domain.repositories.IFileRepository
@@ -18,9 +19,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.test.assertFailsWith
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -33,6 +37,8 @@ internal class LLMInteractorTest {
     private val fileRepo = mockk<IFileRepository>(relaxed = true)
     private val modelRepository = mockk<ModelRepository>(relaxed = true)
 
+    private val historyRepoObserveBuffer = MutableStateFlow<Map<String, String>>(emptyMap())
+
     private fun createInteractor(): LLMInteractor =
         LLMInteractor(
             routerRepository = openRouterRepository,
@@ -40,30 +46,47 @@ internal class LLMInteractorTest {
             historyRepository = historyRepo,
             fileRepository = fileRepo,
             modelRepository = modelRepository
+        ).also { stubGenerationDefaults() }
+
+    private fun stubGenerationDefaults() {
+        coEvery { settingsRepository.getApiKey() } returns "key"
+        coEvery { settingsRepository.loadProviders() } returns com.arny.promptcontract.ProviderConfig()
+        coEvery { modelRepository.getSelectedModel() } returns LlmModel(
+            id = "test-model", name = "Test Model", description = "", created = 0,
+            contextLength = "8192", pricingPrompt = "0", pricingCompletion = "0", pricingImage = null,
+            inputModalities = emptyList(), outputModalities = emptyList(), isSelected = true
         )
+        coEvery { historyRepo.getSystemPrompt(any()) } returns ""
+        coEvery { historyRepo.getFullHistory(any()) } returns emptyList()
+        every { settingsRepository.getChatGeneration(any()) } returns null
+        every { historyRepo.observeStreamingBuffer() } returns historyRepoObserveBuffer
+    }
 
     @Test
     fun `sendMessageWithFallback should add user and assistant messages when no files`() = runTest {
         val interactor = createInteractor()
-        coEvery { historyRepo.getConversation("conv1") } returns Conversation(
+        coEvery { historyRepo.getConversation(any()) } returns Conversation(
             id = "conv1",
             title = "test",
             systemPrompt = null
         )
-        every { historyRepo.addMessage(any(), any()) } returns "msgId"
+        coEvery { historyRepo.addMessage(any(), any()) } returns "msgId"
 
         interactor.sendMessageWithFallback(
             conversationId = "conv1",
             userMessageText = "Hello world"
         )
 
-        val slot = slot<ChatMessage>()
-        verifySequence {
-            historyRepo.addMessage("conv1", capture(slot))
-            historyRepo.addMessage(any(), match { it.content.isEmpty() })
+        val users = mutableListOf<ChatMessage>()
+        coVerify {
+            historyRepo.addMessage("conv1", capture(users))
         }
-        assertEquals(ChatRole.USER, slot.captured.role)
-        assertEquals("Hello world", slot.captured.content)
+        coVerify {
+            historyRepo.addMessage(any(), match { it.role == ChatRole.ASSISTANT && it.content == "Думает..." })
+        }
+        assertEquals(2, users.size)
+        assertEquals(ChatRole.USER, users[0].role)
+        assertEquals("Hello world", users[0].content)
     }
 
     @Test
@@ -71,16 +94,16 @@ internal class LLMInteractorTest {
         val interactor = createInteractor()
 
         coEvery { historyRepo.getConversation(any()) } returns null
-        every { historyRepo.createNewConversation("Hello world") } returns "conv2"
-        every { historyRepo.addMessage(any(), any()) } returns "msgId"
+        coEvery { historyRepo.createNewConversation(any()) } returns "conv2"
+        coEvery { historyRepo.addMessage(any(), any()) } returns "msgId"
 
         interactor.sendMessageWithFallback(
             conversationId = null,
             userMessageText = "Hi"
         )
 
-        verifySequence {
-            historyRepo.createNewConversation("Hello world")
+        coVerify {
+            historyRepo.createNewConversation("Hi")
             historyRepo.addMessage(any(), any())
         }
     }
@@ -93,17 +116,21 @@ internal class LLMInteractorTest {
             title = "",
             systemPrompt = null
         )
-        every { fileRepo.saveTemporaryFile(any()) } answers { firstArg<FileAttachment>() }
-        every { historyRepo.addMessage(any(), any()) } returns "msgId"
+        coEvery { fileRepo.saveTemporaryFile(any()) } returns "tmpId"
+        coEvery { historyRepo.addMessage(any(), any()) } returns "msgId"
         val files = listOf(
             FileAttachment("f1", "file.txt", "txt", 100, "text/plain", "content1"),
             FileAttachment("f2", "file2.kt", "kt", 200, "text/x-kotlin", "code")
         )
 
         coEvery {
-            openRouterRepository.getChatCompletionStreamWithFiles(
-                any(),
-                any()
+            openRouterRepository.getChatCompletionStream(
+                model = any(),
+                messages = any(),
+                apiKey = any(),
+                attachedFiles = any(),
+                llmModel = any(),
+                generation = any()
             )
         } returns emptyFlow()
 
@@ -113,15 +140,14 @@ internal class LLMInteractorTest {
             attachedFiles = files
         )
 
-        verifySequence {
-            fileRepo.saveTemporaryFile("f1")
-            fileRepo.saveTemporaryFile("f2")
+        coVerify {
+            fileRepo.saveTemporaryFile(any())
+        }
+        coVerify {
             historyRepo.addMessage(any(), match { it.fileAttachment?.fileId == "f1" })
-            repeat(files.size - 1) {
-                historyRepo.addMessage(
-                    any(),
-                    match { it.content.isEmpty() && it.fileAttachment?.fileId != null })
-            }
+        }
+        coVerify {
+            historyRepo.addMessage(any(), match { it.content.isEmpty() && it.fileAttachment?.fileId == "f2" })
         }
     }
 
@@ -133,85 +159,103 @@ internal class LLMInteractorTest {
             title = "",
             systemPrompt = null
         )
-        every { historyRepo.addMessage(any(), any()) } returns "assistantMsg"
+        coEvery { historyRepo.addMessage(any(), any()) } returns "assistantMsg"
 
         val error = DomainError.Generic("API error")
         coEvery {
-            openRouterRepository.getChatCompletionStreamWithFiles(
-                any(),
-                any()
+            openRouterRepository.getChatCompletionStream(
+                model = any(),
+                messages = any(),
+                apiKey = any(),
+                attachedFiles = any(),
+                llmModel = any(),
+                generation = any()
             )
         } returns flowOf(DataResult.Error(error))
 
-        interactor.sendMessageWithFallback(
-            conversationId = "c1",
-            userMessageText = "test"
-        )
+        runCatching {
+            interactor.sendMessageWithFallback(
+                conversationId = "c1",
+                userMessageText = "test"
+            )
+        }
 
-        verify { historyRepo.deleteMessage("assistantMsg") }
-    }
+        coVerify { historyRepo.deleteMessage("assistantMsg") }    }
 
     @Test
-    fun `streaming buffer updates correctly`() = runTest {
+    fun `stream ending with reasoning only keeps message with reasoning`() = runTest {
         val interactor = createInteractor()
         coEvery { historyRepo.getConversation(any()) } returns Conversation(
             id = "c1",
             title = "",
             systemPrompt = null
         )
-        every { historyRepo.addMessage(any(), any()) } answers { "msgId" }
-
-        val chunks = listOf("Hello ", "world", "!")
+        coEvery { historyRepo.addMessage(any(), any()) } returns "assistantMsg"
 
         coEvery {
-            openRouterRepository.getChatCompletionStreamWithFiles(
-                any(),
-                any()
+            openRouterRepository.getChatCompletionStream(
+                model = any(),
+                messages = any(),
+                apiKey = any(),
+                attachedFiles = any(),
+                llmModel = any(),
+                generation = any()
             )
-        } returns flow {
-            chunks.forEach { emit(DataResult.Success(it)) }
-        }
+        } returns flowOf(
+            DataResult.Success(StreamResult(content = "", reasoning = "Думаю над задачей"))
+        )
 
         interactor.sendMessageWithFallback(
             conversationId = "c1",
-            userMessageText = "ignored"
+            userMessageText = "test"
         )
 
-        val finalBuffer = interactor.observeStreamingBuffer().value["msgId"]
-        assertEquals("Hello world!", finalBuffer)
+        coVerify(exactly = 0) { historyRepo.deleteMessage(any()) }
+        coVerify {
+            historyRepo.updateMessageReasoning("assistantMsg", "Думаю над задачей", 17)
+        }
+        coVerify { historyRepo.updateMessageContent("assistantMsg", "") }
     }
 
     @Test
-    fun `buildMessagesForApi includes system prompt only if absent`() = runTest {
+    fun `cancelled stream after reasoning keeps message with reasoning`() = runTest {
         val interactor = createInteractor()
-
-        val msgs = listOf(
-            ChatMessage(id = "m1", role = ChatRole.USER, content = "Hi")
+        coEvery { historyRepo.getConversation(any()) } returns Conversation(
+            id = "c1",
+            title = "",
+            systemPrompt = null
         )
-        coEvery { historyRepo.getHistoryFlow(any()).first() } returns msgs
-        every { historyRepo.getSystemPrompt(any()) } returns "system text"
+        coEvery { historyRepo.addMessage(any(), any()) } returns "assistantMsg"
 
-        val payload = interactor.buildMessagesForApi("c1", "system text")
+        coEvery {
+            openRouterRepository.getChatCompletionStream(
+                model = any(),
+                messages = any(),
+                apiKey = any(),
+                attachedFiles = any(),
+                llmModel = any(),
+                generation = any()
+            )
+        } returns flow {
+            emit(DataResult.Success(StreamResult(content = "", reasoning = "Думаю над задачей")))
+            throw CancellationException("STOP")
+        }
 
-        assertEquals(2, payload.messages.size)
-        assertTrue(payload.messages.any { it.role == "system" })
-    }
+        runCatching {
+            interactor.sendMessageWithFallback(
+                conversationId = "c1",
+                userMessageText = "test",
+                onReasoning = { }
+            )
+        }
 
-    @Test
-    fun `buildMessagesForApi skips system prompt when already present`() = runTest {
-        val interactor = createInteractor()
-        // System message in history
-        val msgs = listOf(
-            ChatMessage(id = "s1", role = ChatRole.SYSTEM, content = "system"),
-            ChatMessage(id = "u1", role = ChatRole.USER, content = "hi")
-        )
-        coEvery { historyRepo.getHistoryFlow(any()).first() } returns msgs
-        every { historyRepo.getSystemPrompt(any()) } returns "system"
-
-        val payload = interactor.buildMessagesForApi("c1", "system")
-
-        assertEquals(2, payload.messages.size)
-        assertFalse(payload.messages.any { it.role == "system" && it.content == "system" })
+        coVerify(exactly = 0) { historyRepo.deleteMessage(any()) }
+        coVerify {
+            historyRepo.updateMessageContent("assistantMsg", "")
+        }
+        coVerify {
+            historyRepo.updateMessageReasoning("assistantMsg", any(), any())
+        }
     }
 
     @Test
@@ -231,18 +275,11 @@ internal class LLMInteractorTest {
     @Test
     fun `getChatList forwards flow from repository`() = runTest {
         val interactor = createInteractor()
-        val listFlow = MutableStateFlow<List<Chat>>(emptyList())
-        every { historyRepo.getChatList() } returns listFlow
+        val listFlow = MutableStateFlow(listOf(Chat(id = "c1", name = "Test", timestamp = 0, lastMessage = null)))
+        coEvery { historyRepo.getChatList() } returns listFlow
 
-        val observed = mutableListOf<List<Chat>>()
-        val job = launch {
-            interactor.getChatList().collect { observed.add(it) }
-        }
+        val observed = interactor.getChatList().first()
 
-        listFlow.value = listOf(Chat(id = "c1", name = "Test", lastUpdated = 0))
-        assertEquals(2, observed.size)
-        assertTrue(observed.last()!!.any { it.id == "c1" })
-        job.cancel()
+        assertTrue(observed.any { it.id == "c1" })
     }
 }
-*/

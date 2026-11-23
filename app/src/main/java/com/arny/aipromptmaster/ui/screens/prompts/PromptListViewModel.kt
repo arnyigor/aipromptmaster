@@ -213,15 +213,12 @@ class PromptListViewModel(
                     try {
                         val prompt = interactor.getPrompt(intent.id)
                         if (prompt != null) {
+                            // Чистый текст выбранного перевода без языковых префиксов:
+                            // "RU:" мешает и при вставке в чат, и при отправке модели.
                             val content = prompt.content
-                            val copy = buildString {
-                                content.ru.takeIf { it.isNotBlank() }?.let {
-                                    append("RU: $it\n")
-                                }
-                                content.en.takeIf { it.isNotBlank() }?.let {
-                                    append("EN: $it\n")
-                                }
-                            }
+                            val copy = content.ru.takeIf { it.isNotBlank() }
+                                ?: content.en.takeIf { it.isNotBlank() }
+                                ?: ""
                             sendEffect(PromptListEffect.Copy(copy, "Скопировано"))
                             sendEffect(
                                 PromptListEffect.ShowToast(StringHolder.Text("Скопировано"))
