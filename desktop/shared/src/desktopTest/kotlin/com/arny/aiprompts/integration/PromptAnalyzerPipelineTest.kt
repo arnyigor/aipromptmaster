@@ -3,6 +3,7 @@ package com.arny.aiprompts.integration
 import com.arny.aiprompts.domain.analysis.PromptAnalyzerPipeline
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Ignore
 import org.junit.Test
 import java.io.File
@@ -24,8 +25,13 @@ class PromptAnalyzerPipelineTest {
     @Test
     fun testPipelineInitialization() = runBlocking {
         // Test that pipeline initializes correctly
+        val scrapedDir = File(System.getProperty("user.home"), ".aiprompts/scraped_html")
+        assumeTrue(
+            "Requires local scraped HTML fixtures in ${scrapedDir.path}",
+            scrapedDir.isDirectory && scrapedDir.listFiles().orEmpty().any { it.isFile }
+        )
         val pipeline = PromptAnalyzerPipeline(
-            scrapedPagesDir = File(System.getProperty("user.home"), ".aiprompts/scraped_html"),
+            scrapedPagesDir = scrapedDir,
             outputDir = testOutputDir,
             indexFile = File(System.getProperty("user.home"), ".aiprompts/integration_test/index_export.json")
         )
@@ -80,11 +86,7 @@ class PromptAnalyzerPipelineTest {
         
         // Test with first page
         val testFile = File(scrapedDir, "page_1.html")
-        if (!testFile.exists()) {
-            println("TEST: Skipping - test file not found")
-            assertTrue("Test file should exist", false)
-            return@runBlocking
-        }
+        assumeTrue("Requires local scraped HTML fixture: ${testFile.path}", testFile.isFile)
         
         // Test parsing a known post
         val postId = "138420139"  // First post (index)
