@@ -57,8 +57,8 @@ fun ModelDTO.toEntity(): ModelEntity {
     val promptPrice = dto.pricing.prompt.toBigDecimalOrZero()
     val completionPrice = dto.pricing.completion.toBigDecimalOrZero()
 
-    // Модель считается «Free» только если обе цены == 0
-    val isFree = promptPrice <= BigDecimal.ZERO && completionPrice <= BigDecimal.ZERO
+    // Модель считается «Free», если обе цены == 0 или это суффикс :free у OpenRouter.
+    val isFree = (promptPrice <= BigDecimal.ZERO && completionPrice <= BigDecimal.ZERO) || dto.id.endsWith(":free")
 
     /* ---------- модальности --------------------------------- */
     val inputJson = Json.encodeToString(dto.architecture.inputModalities)

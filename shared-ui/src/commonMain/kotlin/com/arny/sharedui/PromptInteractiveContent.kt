@@ -19,7 +19,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -166,24 +166,32 @@ fun PromptInteractiveContent(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wideLayout = maxWidth >= 840.dp
         if (!fullAnalysis.hasAnyVariables) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                header()
-                if (form.description.isNotBlank()) {
-                    Text(form.description, style = MaterialTheme.typography.bodyLarge)
+            Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    header()
+                    if (form.description.isNotBlank()) {
+                        Text(form.description, style = MaterialTheme.typography.bodyLarge)
+                    }
+                    PromptCategoryAndTags(form)
+                    variants()
+                    if (form.ru.isNotBlank()) {
+                        PromptContentCard("RU", form.ru, { onCopy(form.ru, emptyList()) }, renderMarkdown)
+                    }
+                    if (form.en.isNotBlank()) {
+                        PromptContentCard("EN", form.en, { onCopy(form.en, emptyList()) }, renderMarkdown)
+                    }
+                    metadata()
+                    Spacer(Modifier.height(16.dp))
                 }
-                PromptCategoryAndTags(form)
-                variants()
-                if (form.ru.isNotBlank()) {
-                    PromptContentCard("RU", form.ru, { onCopy(form.ru, emptyList()) }, renderMarkdown)
-                }
-                if (form.en.isNotBlank()) {
-                    PromptContentCard("EN", form.en, { onCopy(form.en, emptyList()) }, renderMarkdown)
-                }
-                metadata()
-                Spacer(Modifier.height(88.dp))
+                PromptActionBar(
+                    rendered = rendered,
+                    onCopy = onCopy,
+                    onSendToChat = onSendToChat,
+                    onImprove = onImprove
+                )
             }
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -237,6 +245,7 @@ fun PromptInteractiveContent(
                             onUnresolvedClick = { key -> focusKey = key }
                         )
                         metadata()
+                        Spacer(Modifier.height(16.dp))
                     }
                 }
                 PromptActionBar(
@@ -254,12 +263,29 @@ fun PromptInteractiveContent(
 @Composable
 private fun PromptCategoryAndTags(form: PromptFormUi) {
     if (form.category.isBlank() && form.tags.isEmpty()) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         if (form.category.isNotBlank()) {
-            SuggestionChip(onClick = {}, enabled = false, label = { Text(CatalogCategories.displayName(form.category)) })
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.extraSmall) {
+                Text(
+                    CatalogCategories.displayName(form.category),
+                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
         }
         form.tags.forEach { tag ->
-            SuggestionChip(onClick = {}, enabled = false, label = { Text(tag) })
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.extraSmall) {
+                Text(
+                    tag,
+                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
         }
     }
 }

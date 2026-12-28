@@ -42,7 +42,8 @@ class MobileImprovementUiTest {
                 ProviderManagementCard(ProviderManagerState(draft = ProviderProfile("local", "LM Studio", "http://10.0.2.2:1234/v1", modelId = "local-model", requiresKey = false)), onAction = {})
             }
         } }
-        compose.onNodeWithText("Провайдеры LLM").assertIsDisplayed()
+        compose.onNodeWithText("Провайдеры").assertIsDisplayed()
+        compose.onNodeWithText("Локальный сервер").assertIsDisplayed()
         saveScreenshot("mobile-providers.png", dialog = false)
     }
     @Test fun applyRemainsVisibleWithKeyboard() {

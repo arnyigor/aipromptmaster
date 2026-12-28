@@ -10,6 +10,7 @@ data class ProviderManagerState(
     val modelQuery: String = "",
     val environmentKeyAvailable: Boolean = false,
     val modelAvailability: ModelAvailabilityUi = ModelAvailabilityUi(),
+    val latencyMs: Long? = null,
 ) {
     val visibleModels: List<String> get() = models.filter { it.contains(modelQuery, ignoreCase = true) }.take(12)
 }
@@ -26,6 +27,7 @@ sealed interface ProviderAction {
     data class Model(val value: String) : ProviderAction
     data class ModelSearch(val value: String) : ProviderAction
     data class RequiresKey(val value: Boolean) : ProviderAction
+    data class FreeModelsOnly(val value: Boolean) : ProviderAction
     data object Save : ProviderAction
     data object Test : ProviderAction
     data object CheckModel : ProviderAction
@@ -33,6 +35,7 @@ sealed interface ProviderAction {
 }
 
 /** One controller for both clients; credentials only go to the explicitly edited profile. */
+@OptIn(kotlin.time.ExperimentalTime::class)
 class ProviderManager(private val store: ProviderStore, private val probe: ProviderProbe, private val scope: CoroutineScope) {
     private val _state = MutableStateFlow(ProviderManagerState(config = store.loadProviders().checked(), environmentKeyAvailable = store.environmentKeyAvailable()))
     val state = _state.asStateFlow()
@@ -49,12 +52,19 @@ class ProviderManager(private val store: ProviderStore, private val probe: Provi
         if (action == ProviderAction.Test) { modelCheck.reset(); test(); return }
         if (action !is ProviderAction.ModelSearch) modelCheck.reset()
         check?.cancel(); revision++
-        _state.update { it.copy(checking = false, message = null) }
+        _state.update { it.copy(checking = false, message = null, latencyMs = null) }
         try {
             when (action) {
                 is ProviderAction.Select -> persist(_state.value.config.select(action.id))
                 is ProviderAction.Edit -> _state.update { it.copy(draft = it.config.profiles.first { p -> p.id == action.id }, models = emptyList()) }
-                is ProviderAction.Create -> _state.update { it.copy(draft = ProviderProfile("provider-${Random.nextLong().toString(16)}", action.preset.title, action.preset.url, modelId = action.preset.modelId, requiresKey = action.preset.requiresKey), models = emptyList()) }
+                is ProviderAction.Create -> _state.update { it.copy(draft = ProviderProfile(
+                    id = "provider-${Random.nextLong().toString(16)}",
+                    name = action.preset.title,
+                    baseUrl = action.preset.url,
+                    modelId = action.preset.modelId,
+                    requiresKey = action.preset.requiresKey,
+                    freeOnlyModels = action.preset.freeOnlyDefault,
+                ), models = emptyList(), latencyMs = null) }
                 is ProviderAction.Delete -> persist(_state.value.config.delete(action.id))
                 ProviderAction.Save -> _state.value.draft?.let { persist(_state.value.config.upsert(it)); _state.update { state -> state.copy(draft = null) } }
                 ProviderAction.Close -> _state.update { it.copy(draft = null, models = emptyList()) }
@@ -66,10 +76,12 @@ class ProviderManager(private val store: ProviderStore, private val probe: Provi
                         is ProviderAction.KeySource -> draft.copy(keySource = action.value)
                         is ProviderAction.Model -> draft.copy(modelId = action.value)
                         is ProviderAction.RequiresKey -> draft.copy(requiresKey = if (draft.id == "openrouter") true else action.value)
+                        is ProviderAction.FreeModelsOnly -> draft.copy(freeOnlyModels = action.value)
                         else -> draft
                     }
                 }, models = if (action is ProviderAction.Url) emptyList() else state.models,
-                    modelQuery = if (action is ProviderAction.ModelSearch) action.value else state.modelQuery) }
+                    modelQuery = if (action is ProviderAction.ModelSearch) action.value else state.modelQuery,
+                    latencyMs = if (action is ProviderAction.Url) null else state.latencyMs) }
             }
         } catch (error: Exception) { _state.update { it.copy(message = error.message ?: "Не удалось сохранить профиль") } }
     }
@@ -82,14 +94,24 @@ class ProviderManager(private val store: ProviderStore, private val probe: Provi
         val token = ++revision
         val draft = _state.value.draft ?: return
         check = scope.launch {
-            _state.update { it.copy(checking = true, message = null) }
+            _state.update { it.copy(checking = true, message = null, latencyMs = null) }
             try {
+                val started = kotlin.time.TimeSource.Monotonic.markNow()
                 val models = probe.models(draft.validated()).distinct().sorted()
-                if (token == revision) _state.update { it.copy(models = models, message = "Соединение работает. Моделей: ${models.size}") }
+                val latency = started.elapsedNow().inWholeMilliseconds.coerceAtLeast(0)
+                if (token == revision) _state.update {
+                    it.copy(
+                        models = models,
+                        latencyMs = latency,
+                        message = "Подключено · ${models.size} моделей · $latency мс",
+                    )
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) {
+            catch (error: Exception) {
                 // HTTP bodies/URLs may echo credentials; never put raw exception text into UI.
-                if (token == revision) _state.update { it.copy(message = "Не удалось получить модели. Проверьте адрес, ключ и доступность сервера.") }
+                if (token == revision) _state.update {
+                    it.copy(message = ProviderDiagnostics.messageFor(error, draft), models = emptyList())
+                }
             } finally { if (token == revision) _state.update { it.copy(checking = false) } }
         }
     }

@@ -49,6 +49,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -78,6 +80,7 @@ import com.arny.aipromptmaster.domain.models.Prompt
 import com.arny.aipromptmaster.domain.models.PromptContent
 import com.arny.aipromptmaster.ui.theme.AIPromptMasterComposeTheme
 import com.arny.aipromptmaster.ui.utils.asString
+import com.arny.promptcontract.PromptPreview
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import java.util.UUID
@@ -314,8 +317,14 @@ private fun PromptViewContent(
 val prompt = state.prompt
     com.arny.sharedui.PromptInteractiveContent(
         promptId = prompt.id,
-        form = com.arny.sharedui.PromptFormUi(prompt.title, prompt.description.orEmpty(), prompt.category, prompt.tags,
-            state.currentContent.ru, state.currentContent.en),
+        form = com.arny.sharedui.PromptFormUi(
+            prompt.title,
+            PromptPreview.cleanDescription(prompt.description, prompt.title),
+            prompt.category,
+            prompt.tags,
+            state.currentContent.ru,
+            state.currentContent.en,
+        ),
         definitions = prompt.wireDocument?.variables.orEmpty(),
         storedValues = prompt.variables,
         onCopy = { text, missingKeys ->
@@ -324,10 +333,19 @@ val prompt = state.prompt
         onSendToChat = onSendToChat,
         header = {
             Row(verticalAlignment = Alignment.Top) {
-                Text(prompt.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                IconButton(onClick = onToggleFavorite) { Icon(if (prompt.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Избранное") }
+                Text(
+                    prompt.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        if (prompt.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        "Избранное",
+                    )
+                }
             }
-            TextButton(onClick = { onCopyId(prompt.id) }) { Text("ID: ${prompt.id}") }
         },
         variants = {
             if (state.availableVariants.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -338,11 +356,61 @@ val prompt = state.prompt
             }
         },
         metadata = {
-            if (prompt.compatibleModels.any(String::isNotBlank)) Text("Совместимые модели: ${prompt.compatibleModels.joinToString()}")
+            val models = prompt.compatibleModels.filter { it.isNotBlank() }
+            if (models.isNotEmpty()) {
+                Text(
+                    "Совместимые модели",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    models.forEach { model ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.extraSmall,
+                        ) {
+                            Text(
+                                model,
+                                Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
             if (prompt.metadata.notes.isNotBlank()) Text(prompt.metadata.notes)
             if (state.isLocal) {
                 OutlinedButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) { Text("Удалить промпт") }
                 OutlinedButton(onClick = { navigateToEdit(prompt.id) }, modifier = Modifier.fillMaxWidth()) { Text("Редактировать") }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "ID: ${prompt.id}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = { onCopyId(prompt.id) },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.Default.ContentCopy,
+                        contentDescription = "Копировать ID",
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         },
     )

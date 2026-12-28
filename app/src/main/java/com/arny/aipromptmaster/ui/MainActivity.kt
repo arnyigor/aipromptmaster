@@ -46,9 +46,9 @@ import com.arny.sharedui.AdaptiveAppShell
 import com.arny.sharedui.AppDestination
 import com.arny.sharedui.WindowLayout
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.automirrored.filled.Chat
 
 class MainActivity : ComponentActivity() {
@@ -123,7 +123,7 @@ val entryProvider = rememberAppEntryProvider(
             destinations = listOf(
                 AppDestination("0", "Промпты", Icons.Default.Home),
                 AppDestination("1", "Чаты", Icons.AutoMirrored.Filled.Chat),
-                AppDestination("2", "Модели", Icons.Default.ImportExport),
+                AppDestination("2", "Модели", Icons.Default.Hub),
                 AppDestination("3", "Настройки", Icons.Default.Settings)
             ),
             selectedId = selectedPage.toString(),

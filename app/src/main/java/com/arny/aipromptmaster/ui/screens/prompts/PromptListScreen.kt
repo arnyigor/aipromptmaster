@@ -81,6 +81,7 @@ import com.arny.aipromptmaster.domain.models.Prompt
 import com.arny.aipromptmaster.ui.theme.AIPromptMasterComposeTheme
 import com.arny.aipromptmaster.ui.utils.asString
 import com.arny.promptcontract.CatalogCategories
+import com.arny.promptcontract.PromptPreview
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -225,7 +226,12 @@ fun PromptListScreenContent(
     var activeFacets by rememberSaveable { mutableStateOf(setOf<com.arny.sharedui.PromptFacet>()) }
     val cards = remember(uiState.prompts) { uiState.prompts.map { prompt ->
         com.arny.sharedui.PromptCardUi(
-            prompt.id, prompt.title, prompt.description.orEmpty(), prompt.tags, prompt.isFavorite,
+            prompt.id,
+            prompt.title,
+            PromptPreview.displayDescription(
+                prompt.description, prompt.title, prompt.content.ru, prompt.content.en
+            ),
+            prompt.tags, prompt.isFavorite,
             canDelete = prompt.isLocal,
             hasVariables = prompt.wireDocument?.variables?.isNotEmpty() == true || prompt.variables.isNotEmpty(),
             isBilingual = prompt.content.ru.isNotBlank() && prompt.content.en.isNotBlank(),
@@ -235,8 +241,12 @@ fun PromptListScreenContent(
     } }
     com.arny.sharedui.PromptBrowser(
         state = com.arny.sharedui.PromptBrowserUi(
-            prompts = cards, query = uiState.query, categories = uiState.availableCategories,
-            category = uiState.selectedCategory, tags = uiState.availableTags, selectedTags = uiState.selectedTags,
+            prompts = cards, query = uiState.query,
+            categories = uiState.availableCategories,
+            category = uiState.selectedCategory,
+            categoryCounts = uiState.categoryCounts,
+            totalCount = uiState.totalCount,
+            tags = uiState.availableTags, selectedTags = uiState.selectedTags,
             favoritesOnly = uiState.favoritesOnly, activeFacets = activeFacets,
             sort = uiState.sortOrder, sortOptions = uiState.sortOptions,
         ),

@@ -303,16 +303,6 @@ class ChatViewModel(
                 _currentConversationId.value = interactor.createNewConversation("Новый чат")
             }
         }
-        viewModelScope.launch {
-            modelRepository.getSelectedModelFlow().collect { result ->
-                if (result is DataResult.Error) {
-                    result.error.printStackTrace()
-                    _uiEvents.emit(
-                        ChatUiEvent.ShowError(DomainError.generic(R.string.no_model_selected))
-                    )
-                }
-            }
-        }
         refreshModels()
     }
 

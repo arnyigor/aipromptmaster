@@ -14,6 +14,7 @@ data class ProviderProfile(
     val modelId: String = "",
     val requiresKey: Boolean = true,
     val keySource: ProviderKeySource = ProviderKeySource.STORED,
+    val freeOnlyModels: Boolean = false,
 ) {
     override fun toString(): String = "ProviderProfile(id=$id, name=$name, apiKey=<redacted>)"
     fun validated(): ProviderProfile {
@@ -64,10 +65,25 @@ fun interface ProviderProbe {
     suspend fun checkModel(profile: ProviderProfile, modelId: String) { throw UnsupportedOperationException() }
 }
 
-enum class ProviderPreset(val title: String, val url: String, val requiresKey: Boolean, val modelId: String = "") {
-    OPENAI("OpenAI", "https://api.openai.com/v1", true),
-    OPENROUTER_FREE("OpenRouter — бесплатные", "https://openrouter.ai/api/v1", true, "openrouter/free"),
-    LM_STUDIO("LM Studio", "http://localhost:1234/v1", false),
-    OLLAMA("Ollama", "http://localhost:11434/v1", false),
+enum class ProviderPreset(
+    val title: String,
+    val url: String,
+    val requiresKey: Boolean,
+    val modelId: String = "",
+    val local: Boolean = false,
+    val port: Int? = null,
+    val keyUrl: String? = null,
+    val freeOnlyDefault: Boolean = false,
+) {
+    OPENAI("OpenAI", "https://api.openai.com/v1", true, keyUrl = "https://platform.openai.com/api-keys"),
+    OPENROUTER_FREE("OpenRouter — бесплатные", "https://openrouter.ai/api/v1", true, "openrouter/free",
+        keyUrl = "https://openrouter.ai/keys", freeOnlyDefault = true),
+    GROQ("Groq", "https://api.groq.com/openai/v1", true, keyUrl = "https://console.groq.com/keys"),
+    GEMINI("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", true,
+        keyUrl = "https://aistudio.google.com/apikey"),
+    LM_STUDIO("LM Studio", "http://localhost:1234/v1", false, local = true, port = 1234),
+    OLLAMA("Ollama", "http://localhost:11434/v1", false, local = true, port = 11434),
+    JAN("Jan", "http://localhost:1337/v1", false, local = true, port = 1337),
+    LLAMA_CPP("llama.cpp", "http://localhost:8080/v1", false, local = true, port = 8080),
     CUSTOM("Другой совместимый API", "", true)
 }

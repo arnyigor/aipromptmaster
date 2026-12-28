@@ -242,7 +242,11 @@ class ModelRepositoryImpl(
                 com.arny.aipromptmaster.domain.models.errors.providerHttpMessage(http.status)
             ))
         }
-        catch (error: Exception) { Result.failure(error) }
+        catch (error: Exception) {
+            Result.failure(IllegalStateException(
+                com.arny.promptcontract.ProviderDiagnostics.messageFor(error, settingsRepository.loadProviders().active)
+            ))
+        }
         val lastSync = syncMetadata.getLastSync()
         val hasModels = dao.getModelsCount() > 0
         Timber.tag("ModelRepo")
@@ -270,8 +274,17 @@ class ModelRepositoryImpl(
             dao.syncModels(entities)
             syncMetadata.setLastSync(System.currentTimeMillis())
             Result.success(Unit)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            Result.failure(e)
+            if (e is IllegalStateException) {
+                Result.failure(e)
+            } else {
+                val profile = runCatching { settingsRepository.loadProviders().active }.getOrNull()
+                Result.failure(IllegalStateException(
+                    com.arny.promptcontract.ProviderDiagnostics.messageFor(e, profile)
+                ))
+            }
         }
     }
 

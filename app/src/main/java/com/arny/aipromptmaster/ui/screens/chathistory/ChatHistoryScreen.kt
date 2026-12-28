@@ -1,9 +1,11 @@
 package com.arny.aipromptmaster.ui.screens.chathistory
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +13,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -90,6 +95,7 @@ fun PreviewChatHistoryError() {
 fun ChatHistoryRoute(
     viewModel: ChatHistoryViewModel,
     onChatClicked: (String?) -> Unit,
+    onConfigureProvider: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -97,7 +103,8 @@ fun ChatHistoryRoute(
         state = state,
         onChatClicked = onChatClicked,
         onNewChatClick = { onChatClicked(null) },
-        onDeleteChat = viewModel::deleteConversation
+        onDeleteChat = viewModel::deleteConversation,
+        onConfigureProvider = onConfigureProvider,
     )
 }
 
@@ -106,7 +113,8 @@ fun ChatHistoryScreen(
     state: ChatHistoryUIState,
     onChatClicked: (String) -> Unit,
     onNewChatClick: () -> Unit,
-    onDeleteChat: (String) -> Unit
+    onDeleteChat: (String) -> Unit,
+    onConfigureProvider: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Состояние для диалога подтверждения удаления
@@ -144,12 +152,46 @@ fun ChatHistoryScreen(
 
                 is ChatHistoryUIState.Success -> {
                     if (state.chats.isEmpty()) {
-                        // Empty View
-                        Text(
-                            text = "История чатов пуста",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.align(Alignment.Center)
-                        )
+                        if (!state.hasModel) {
+                            Card(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(24.dp)
+                                    .fillMaxWidth(),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                ),
+                            ) {
+                                Column(
+                                    Modifier.padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text("Подключите модель", style = MaterialTheme.typography.titleLarge)
+                                    Text(
+                                        "Чтобы начать чат, выберите бесплатную облачную модель или локальный сервер в вашей сети.",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Button(
+                                        onClick = onConfigureProvider,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text("Настроить провайдер")
+                                    }
+                                    Text(
+                                        "OpenRouter Free · Groq · Gemini · Ollama / LM Studio / Jan / llama.cpp",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        } else {
+                            // Empty View
+                            Text(
+                                text = "История чатов пуста",
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        }
                     } else {
                         // Список чатов
                         ChatList(

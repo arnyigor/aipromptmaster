@@ -63,6 +63,9 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -612,7 +615,8 @@ fun ChatScreen(
                 onShareMessage = onShareMessage,
                 onDeleteMessage = onDeleteMessage,
                 onEditUserMessage = onEditUserMessage,
-                onSaveAsPrompt = onSaveAsPrompt
+                onSaveAsPrompt = onSaveAsPrompt,
+                onModelsClick = onModelsClick,
             )
         }
     }
@@ -646,9 +650,38 @@ fun ChatContent(
     onShareMessage: (String) -> Unit = {},
     onDeleteMessage: (String) -> Unit = {},
     onEditUserMessage: ((String, String) -> Unit)? = null,
-    onSaveAsPrompt: (String) -> Unit = {}
+    onSaveAsPrompt: (String) -> Unit = {},
+    onModelsClick: () -> Unit = {},
 ) {
     val messages = uiState.messages
+    if (messages.isEmpty() && uiState.selectedModel == null) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Подключите модель", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Чтобы начать диалог, выберите бесплатную облачную модель или локальный сервер в вашей сети.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = onModelsClick, modifier = Modifier.fillMaxWidth()) {
+                        Text("Настроить провайдер")
+                    }
+                    Text(
+                        "OpenRouter Free · Groq · Gemini · Ollama / LM Studio / Jan / llama.cpp",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        return
+    }
     val listState = rememberLazyListState()
     val lastMessageId by remember(messages) {
         derivedStateOf { messages.lastOrNull()?.id }

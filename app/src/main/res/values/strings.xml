@@ -226,7 +226,7 @@
     <string name="sync_is_up_to_date">Данные уже обновлены</string>
     <string name="unknown_error">Непредвиденная ошибка %s:</string>
     <string name="parsing_error">Ошибка парсинга</string>
-    <string name="nav_home">Главная</string>
+    <string name="nav_home">Промпты</string>
     <string name="nav_history">Чаты</string>
     <string name="share_via">Поделиться через</string>
     <string name="api_error">ОШибка соединения</string>

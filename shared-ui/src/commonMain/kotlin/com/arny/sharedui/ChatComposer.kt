@@ -59,6 +59,7 @@ fun ChatComposer(
                 .filterIsInstance<CommandPaletteItem.Prompt>()
         }
     }
+    val showExpandControl = expanded || value.contains('\n')
 
     Box {
         Surface(
@@ -69,26 +70,45 @@ fun ChatComposer(
         ) {
             Column(Modifier.padding(8.dp)) {
                 attachments()
-                TextField(
-                    value, onValueChange,
-                    placeholder = { Text("Сообщение…") },
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).onPreviewKeyEvent { event ->
-                        if (sendOnEnter && event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed && canSend && !generating) {
-                            onSend(); true
-                        } else false
-                    },
-                    enabled = true,
-                    minLines = if (expanded) 4 else 1,
-                    maxLines = if (expanded) 8 else 4,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent
-                    ),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-                if (contextUsage != null) {
-                    ComposerContextIndicator(contextUsage)
+                Box(Modifier.fillMaxWidth()) {
+                    TextField(
+                        value, onValueChange,
+                        placeholder = { Text("Сообщение…") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = if (showExpandControl) 38.dp else 0.dp)
+                            .heightIn(max = 240.dp)
+                            .onPreviewKeyEvent { event ->
+                            if (sendOnEnter && event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed && canSend && !generating) {
+                                onSend(); true
+                            } else false
+                        },
+                        enabled = true,
+                        minLines = if (expanded) 4 else 1,
+                        maxLines = if (expanded) 8 else 4,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent
+                        ),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    )
+                    if (showExpandControl) {
+                        IconButton(
+                            onClick = { expanded = !expanded },
+                            modifier = Modifier.align(Alignment.TopEnd).size(36.dp),
+                        ) {
+                            Icon(
+                                if (expanded) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
+                                if (expanded) "Свернуть поле сообщения" else "Развернуть поле сообщения",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+                val usage = contextUsage
+                if (usage != null && (value.isNotBlank() || usage.usedTokens > 0)) {
+                    ComposerContextIndicator(usage)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (templatePickerAvailable) {
@@ -99,12 +119,6 @@ fun ChatComposer(
                     onAttach?.let { IconButton(onClick = it) { Icon(Icons.Default.AttachFile, "Прикрепить файл") } }
                     if (value.isNotBlank() && onClear != null) {
                         IconButton(onClick = onClear) { Icon(Icons.Default.Clear, "Очистить сообщение") }
-                    }
-                    IconButton(onClick = { expanded = !expanded }) {
-                        Icon(
-                            if (expanded) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
-                            if (expanded) "Свернуть поле сообщения" else "Развернуть поле сообщения"
-                        )
                     }
                     Spacer(Modifier.weight(1f))
                     FilledIconButton(onClick = if (generating) onCancel else onSend, enabled = generating || canSend) {

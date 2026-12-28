@@ -25,6 +25,8 @@ data class PromptListUiState(
     val query: String = "",
     val prompts: List<Prompt> = emptyList(),
     val availableCategories: List<String> = emptyList(), // Список всех категорий из БД
+    val categoryCounts: Map<String, Int> = emptyMap(),
+    val totalCount: Int = 0,
     val selectedCategory: String? = null,                // Текущая выбранная категория (null = все)
     val availableTags: List<String> = emptyList(),       // Список всех тегов из БД
     val selectedTags: Set<String> = emptySet(),          // Выбранные теги
@@ -253,6 +255,11 @@ class PromptListViewModel(
         filters.copy(
             prompts = sorted,
             availableCategories = promptCategoryOptions(allPrompts),
+            categoryCounts = allPrompts
+                .mapNotNull { prompt -> prompt.category.trim().takeIf(String::isNotEmpty) }
+                .groupingBy { it }
+                .eachCount(),
+            totalCount = allPrompts.size,
             availableTags = promptTagOptions(allPrompts),
             isSyncing = syncStatus is SyncStatus.InProgress,
             syncErrorMessage = if (syncStatus is SyncStatus.Error) StringHolder.Text("Sync Error") else null

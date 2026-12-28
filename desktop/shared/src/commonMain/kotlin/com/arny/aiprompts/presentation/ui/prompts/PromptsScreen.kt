@@ -14,6 +14,7 @@ import com.arny.aiprompts.domain.model.Prompt
 import com.arny.aiprompts.domain.strings.asString
 import com.arny.aiprompts.presentation.screens.PromptListComponent
 import com.arny.promptcontract.PromptTemplateEngine
+import com.arny.promptcontract.PromptPreview
 import com.arny.promptcontract.RenderedTemplate
 import com.arny.sharedui.*
 import kotlinx.coroutines.launch
@@ -43,7 +44,11 @@ fun PromptsScreen(
     val cards = remember(state.currentPrompts, state.selectedPromptId) {
         state.currentPrompts.map {
             PromptCardUi(
-                it.id, it.title, it.description.orEmpty(), it.tags, it.isFavorite, it.id == state.selectedPromptId,
+                it.id, it.title,
+                PromptPreview.displayDescription(
+                    it.description, it.title, it.content?.ru.orEmpty(), it.content?.en.orEmpty()
+                ),
+                it.tags, it.isFavorite, it.id == state.selectedPromptId,
                 category = it.category,
                 hasVariables = it.wireDocument?.variables?.isNotEmpty() == true || it.variables.isNotEmpty(),
                 isBilingual = it.content?.ru?.isNotBlank() == true && it.content?.en?.isNotBlank() == true,
@@ -57,6 +62,13 @@ fun PromptsScreen(
             prompts = cards, query = state.searchQuery,
             categories = state.availableCategories.filter { it != ALL_CATEGORIES },
             category = state.selectedCategory.takeUnless { it == ALL_CATEGORIES },
+            categoryCounts = remember(state.allPrompts) {
+                state.allPrompts
+                    .mapNotNull { it.category.trim().takeIf(String::isNotEmpty) }
+                    .groupingBy { it }
+                    .eachCount()
+            },
+            totalCount = state.allPrompts.size,
             sortOptions = state.availableSortOrders.map { it.title } + "Изменить направление",
             sort = state.selectedSortOrder.title, favoritesOnly = state.isFavoritesOnly,
             activeFacets = activeFacets,

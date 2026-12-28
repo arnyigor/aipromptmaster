@@ -75,6 +75,7 @@ fun rememberAppEntryProvider(
         ChatHistoryRoute(
             viewModel = koinViewModel<ChatHistoryViewModel>(),
             onChatClicked = onChatClicked,
+            onConfigureProvider = onModelsClick,
         )
     }
 

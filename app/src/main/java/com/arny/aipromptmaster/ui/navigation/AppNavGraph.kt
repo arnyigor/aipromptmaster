@@ -10,11 +10,11 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.ImportExport
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.ImportExport
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -51,7 +51,7 @@ fun AppBottomBar(
             Icons.AutoMirrored.Filled.Chat,
             Icons.AutoMirrored.Outlined.Chat
         ),
-        BottomNavItem(ModelsKey, "Модели", Icons.Filled.ImportExport, Icons.Outlined.ImportExport),
+        BottomNavItem(ModelsKey, "Модели", Icons.Filled.Hub, Icons.Outlined.Hub),
         BottomNavItem(SettingsKey, "Настройки", Icons.Filled.Settings, Icons.Outlined.Settings)
     )
 

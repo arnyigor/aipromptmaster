@@ -1,7 +1,7 @@
 package com.arny.sharedui
 
 enum class PromptFacet(val title: String) {
-    HAS_VARIABLES("С переменными"),
+    HAS_VARIABLES("Переменные"),
     BILINGUAL("RU/EN"),
     LOCAL_OR_MODIFIED("Мои")
 }

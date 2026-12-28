@@ -160,6 +160,14 @@ class ModelsViewModel(
         viewModelScope.launch {
             repository.observeProviderOptions().collect { _providers.value = it }
         }
+        viewModelScope.launch {
+            settingsRepository.observeProviders().collect { config ->
+                val freeOnly = config.active.freeOnlyModels
+                _filter.update { filter ->
+                    if (filter.isFreeOnly != freeOnly) filter.copy(isFreeOnly = freeOnly) else filter
+                }
+            }
+        }
         refreshModels()
         setupFavoriteToggle()
     }

@@ -18,7 +18,7 @@ interface ModelDao {
         SELECT * FROM models
         WHERE (:searchQuery = '' OR LOWER(name) LIKE '%' || :searchQuery || '%'
                OR LOWER(id)   LIKE '%' || :searchQuery || '%')
-          AND (:onlyFree = 0 OR pricingPrompt = '0' OR pricingPrompt = '0.0' OR pricingPrompt = 'Free')
+          AND (:onlyFree = 0 OR pricingPrompt = '0' OR pricingPrompt = '0.0' OR pricingPrompt = 'Free' OR id LIKE '%:free')
           AND (:onlyFavorites = 0 OR isFavorite = 1)
           AND (:onlyAvailable = 0 OR isAvailable = 1)
         ORDER BY
@@ -136,7 +136,7 @@ interface ModelDao {
     /**
      * Возвращает все free модели.
      */
-    @Query("SELECT * FROM models WHERE pricingPrompt = '0' OR pricingPrompt = '0.0' OR pricingPrompt = 'Free'")
+    @Query("SELECT * FROM models WHERE pricingPrompt = '0' OR pricingPrompt = '0.0' OR pricingPrompt = 'Free' OR id LIKE '%:free'")
     suspend fun getFreeModels(): List<ModelEntity>
 
     /**

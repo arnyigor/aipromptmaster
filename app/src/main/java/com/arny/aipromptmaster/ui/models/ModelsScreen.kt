@@ -57,6 +57,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -74,6 +77,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.verticalScroll
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.arny.aipromptmaster.ui.providers.ProviderManagementCard
+import com.arny.aipromptmaster.ui.providers.ProvidersViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,10 +103,16 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun ModelsScreen(
     viewModel: ModelsViewModel = koinViewModel(),
+    providersViewModel: ProvidersViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val providerState by providersViewModel.manager.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    var selectedTab by rememberSaveable { mutableStateOf("auto") }
+    val activeTab = if (selectedTab == "auto") {
+        if (state.models.isEmpty()) "providers" else "models"
+    } else selectedTab
     
     // Обработка одноразовых событий (Effects)
     LaunchedEffect(viewModel) {
@@ -131,11 +144,41 @@ fun ModelsScreen(
         }
     }
 
-    ModelsScreenContent(
-        state = state,
-        snackbarHostState = snackbarHostState,
-        onEvent = viewModel::onEvent,
-    )
+    Column(Modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            SegmentedButton(
+                selected = activeTab == "providers",
+                onClick = { selectedTab = "providers" },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                icon = {},
+            ) { Text("Провайдеры", maxLines = 1) }
+            SegmentedButton(
+                selected = activeTab == "models",
+                onClick = { selectedTab = "models" },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                icon = {},
+            ) { Text("Модели", maxLines = 1) }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (activeTab == "providers") {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                ) {
+                    ProviderManagementCard(
+                        state = providerState,
+                        onAction = providersViewModel.manager::onAction,
+                        mobile = true,
+                    )
+                }
+            } else {
+                ModelsScreenContent(
+                    state = state,
+                    snackbarHostState = snackbarHostState,
+                    onEvent = viewModel::onEvent,
+                )
+            }
+        }
+    }
 }
 
 // -----------------------------------------------------------------------------

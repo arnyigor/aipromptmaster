@@ -41,7 +41,7 @@ val viewModelModule = module {
             savedState = get(),
         )
     }
-    viewModel { ChatHistoryViewModel(interactor = get()) }
+    viewModel { ChatHistoryViewModel(interactor = get(), modelRepository = get()) }
     viewModel { ModelsViewModel(repository = get(), settingsRepository = get()) }
     viewModel { SettingsViewModel(interactor = get(), synchronizer = get()) }
     viewModel { (promptId: String?) ->
