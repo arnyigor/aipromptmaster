@@ -124,6 +124,7 @@ class DefaultMainComponent(
         return tabNavigations.getValue(_state.value.currentScreen)
     }
     private var importFiles = emptyList<File>()
+    private var pendingChatPrompt: String? = null
     private var settingsReturnScreen = stateKeeper.consume("settings-return-tab", kotlinx.serialization.serializer<String>())
         ?.let { name -> MainScreen.entries.firstOrNull { it.name == name && it != MainScreen.SETTINGS }?.let(::allowedMainScreen) }
         ?: MainScreen.PROMPTS
@@ -203,17 +204,23 @@ class DefaultMainComponent(
                     getAvailableTagsUseCase = getAvailableTagsUseCase,
                     promptId = config.promptId,
                     improvePromptUseCase = improvePromptUseCase,
-                    onNavigateBack = { navigation.pop() }
+                    onNavigateBack = { navigation.pop() },
+                    onSendToChat = { text -> sendPromptToChat(text) }
                 )
             )
 
-            is MainConfig.Chat -> Child.Chat(
-                DefaultLlmComponent(
-                    componentContext = context,
-                    llmInteractor = llmInteractor,
-                    onBack = { navigation.pop() }
+            is MainConfig.Chat -> {
+                val initialPrompt = pendingChatPrompt.orEmpty()
+                pendingChatPrompt = null
+                Child.Chat(
+                    DefaultLlmComponent(
+                        componentContext = context,
+                        llmInteractor = llmInteractor,
+                        onBack = { navigation.pop() },
+                        initialPrompt = initialPrompt
+                    )
                 )
-            )
+            }
 
             is MainConfig.ScraperWizard -> Child.ScraperWizard(
                 DefaultScraperWizardComponent(
@@ -278,6 +285,17 @@ class DefaultMainComponent(
     @OptIn(DelicateDecomposeApi::class)
     override fun navigateToChat() {
         _state.value = _state.value.copy(currentScreen = MainScreen.CHAT)
+    }
+
+    /** Puts ready prompt text into the chat composer (never sends automatically) and opens Chat. */
+    private fun sendPromptToChat(text: String) {
+        val existingChat = (tabStacks[MainScreen.CHAT]?.value?.active?.instance as? Child.Chat)?.component
+        if (existingChat != null) {
+            existingChat.onPromptChanged(text)
+        } else {
+            pendingChatPrompt = text
+        }
+        navigateToChat()
     }
 
     override fun navigateToImport(files: List<File>) {

@@ -47,12 +47,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipboardManager
@@ -66,6 +70,7 @@ import com.arny.aiprompts.presentation.screens.PromptDetailEvent
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
@@ -99,6 +104,8 @@ fun ErrorState(
 fun AdaptivePromptDetailLayout(component: PromptDetailComponent) {
 val state by component.state.collectAsState()
     val clipboard = LocalClipboardManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val prompt = if (state.isEditing) state.draftPrompt else state.prompt
     if (state.improvement.visible) PromptImprovementDialog(state.improvement) { component.onEvent(PromptDetailEvent.Improvement(it)) }
     if (state.showDeleteDialog) ConfirmDeleteDialog(
@@ -115,6 +122,7 @@ val state by component.state.collectAsState()
                 else TextButton(onClick = { component.onEvent(PromptDetailEvent.EditClicked) }, enabled = prompt != null) { Text("Редактировать") }
             }) },
         floatingActionButton = { if (state.isEditing) FloatingActionButton(onClick = { component.onEvent(PromptDetailEvent.SaveClicked) }) { Icon(Icons.Default.Done, "Сохранить") } },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0.dp),
     ) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding)
@@ -132,10 +140,18 @@ val state by component.state.collectAsState()
         ) else {
             val variants = prompt.wireDocument?.promptVariants.orEmpty()
             val content = variants.getOrNull(state.selectedVariantIndex)?.content
-            com.arny.sharedui.PromptViewer(
-                state = com.arny.sharedui.PromptFormUi(prompt.title, prompt.description.orEmpty(), prompt.category, prompt.tags,
+            com.arny.sharedui.PromptInteractiveContent(
+                promptId = prompt.id,
+                form = com.arny.sharedui.PromptFormUi(prompt.title, prompt.description.orEmpty(), prompt.category, prompt.tags,
                     content?.get("ru") ?: prompt.content?.ru.orEmpty(), content?.get("en") ?: prompt.content?.en.orEmpty()),
-                onCopy = { clipboard.setText(AnnotatedString(it)) }, modifier = modifier,
+                definitions = prompt.wireDocument?.variables.orEmpty(),
+                storedValues = prompt.variables,
+                onCopy = { text, missingKeys ->
+                    clipboard.setText(AnnotatedString(text))
+                    scope.launch { snackbarHostState.showSnackbar(com.arny.sharedui.promptCopyConfirmation(missingKeys)) }
+                },
+                onSendToChat = { text -> component.onEvent(PromptDetailEvent.SendToChat(text)) },
+                modifier = modifier,
                 renderMarkdown = { MarkdownDisplay(it) },
                 header = {
                     Row(verticalAlignment = Alignment.Top) {

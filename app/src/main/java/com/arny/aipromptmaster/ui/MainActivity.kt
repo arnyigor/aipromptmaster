@@ -105,7 +105,12 @@ val entryProvider = rememberAppEntryProvider(
             onModelsClick = { backStackManager.navigateTo(ModelsKey) },
             navToPrompts = { navScreen -> backStackManager.navigateTo(PromptsKey(navScreen)) },
             navigateToEdit = { id -> backStackManager.navigateTo(PromptEditKey(id)) },
-            onBack = { backStackManager.goBack() }
+            onBack = { backStackManager.goBack() },
+            onSendToChat = { text ->
+                com.arny.aipromptmaster.ui.screens.chat.ChatDraftRelay.offer(text)
+                backStackManager.switchTab(ChatHistoryKey)
+                backStackManager.navigateTo(ChatDetailKey(null))
+            }
         )
         val title by topBarManager.title
         AdaptiveAppShell(

@@ -32,6 +32,7 @@ fun rememberAppEntryProvider(
     navToPrompts: (navScreen: String) -> Unit,
     navigateToEdit: (String?) -> Unit,
     onBack: () -> Unit,
+    onSendToChat: (String) -> Unit,
 ) = entryProvider {
 
     // ============ HOME / PROMPTS ============
@@ -61,7 +62,8 @@ fun rememberAppEntryProvider(
         PromptDetailsScreen(
             viewModel = viewModel,
             onBack = onBack,
-            navigateToEdit = navigateToEdit
+            navigateToEdit = navigateToEdit,
+            onSendToChat = onSendToChat
         )
     }
 

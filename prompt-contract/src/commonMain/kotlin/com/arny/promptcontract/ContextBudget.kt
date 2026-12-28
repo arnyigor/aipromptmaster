@@ -1,5 +1,8 @@
 package com.arny.promptcontract
 
+/** Conservative token estimate for rendered prompt text: two characters per token, no message overhead. */
+fun estimateContextTokens(text: String): Int = (text.length + 1) / 2
+
 /** Conservative estimate, not a tokenizer. Reserve output and never silently truncate the newest input. */
 fun <T> fitContextHistory(history: List<T>, systemText: String, contextTokens: Int, outputTokens: Int,
     text: (T) -> String, images: (T) -> Int = { 0 }): List<T> {

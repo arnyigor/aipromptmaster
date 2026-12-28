@@ -15,7 +15,12 @@ import com.arny.sharedui.*
 fun PromptsScreen(component: PromptListComponent) {
     val state by component.state.collectAsState()
     val cards = remember(state.currentPrompts, state.selectedPromptId) {
-        state.currentPrompts.map { PromptCardUi(it.id, it.title, it.description.orEmpty(), it.tags, it.isFavorite, it.id == state.selectedPromptId) }
+        state.currentPrompts.map {
+            PromptCardUi(
+                it.id, it.title, it.description.orEmpty(), it.tags, it.isFavorite, it.id == state.selectedPromptId,
+                hasVariables = it.wireDocument?.variables?.isNotEmpty() == true || it.variables.isNotEmpty()
+            )
+        }
     }
     PromptBrowser(
         state = PromptBrowserUi(

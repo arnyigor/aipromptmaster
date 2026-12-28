@@ -221,7 +221,11 @@ fun PromptListScreenContent(
     onNavigateToEdit: (String?) -> Unit,
 ) {
     val cards = remember(uiState.prompts) { uiState.prompts.map { prompt ->
-        com.arny.sharedui.PromptCardUi(prompt.id, prompt.title, prompt.description.orEmpty(), prompt.tags, prompt.isFavorite, canDelete = prompt.isLocal)
+        com.arny.sharedui.PromptCardUi(
+            prompt.id, prompt.title, prompt.description.orEmpty(), prompt.tags, prompt.isFavorite,
+            canDelete = prompt.isLocal,
+            hasVariables = prompt.wireDocument?.variables?.isNotEmpty() == true || prompt.variables.isNotEmpty()
+        )
     } }
     com.arny.sharedui.PromptBrowser(
         state = com.arny.sharedui.PromptBrowserUi(

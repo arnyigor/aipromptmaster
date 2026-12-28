@@ -30,6 +30,7 @@ class DefaultLlmComponent(
     componentContext: ComponentContext,
     private val llmInteractor: ILLMInteractor,
     private val onBack: () -> Unit,
+    initialPrompt: String = "",
 ) : LlmComponent, ComponentContext by componentContext {
 
     /** Scope для корутин, привязанный к жизненному циклу. */
@@ -44,7 +45,7 @@ class DefaultLlmComponent(
     private val restored = stateKeeper.consume("chat-draft", ChatDraft.serializer()) ?: ChatDraft()
     private val drafts = restored.drafts.toMutableMap()
     private val fileDrafts = restored.fileDrafts.toMutableMap()
-    private val _uiState = MutableStateFlow(LlmUiState(prompt = restored.input, selectedChatId = restored.chatId,
+    private val _uiState = MutableStateFlow(LlmUiState(prompt = initialPrompt.ifEmpty { restored.input }, selectedChatId = restored.chatId,
         attachments = restored.attachments, newChatSystemPrompt = restored.systemPrompt, newChatSettings = restored.settings))
     override val uiState: StateFlow<LlmUiState> = _uiState.asStateFlow()
 

@@ -29,6 +29,7 @@ data class PromptCardUi(
     val favorite: Boolean = false,
     val selected: Boolean = false,
     val canDelete: Boolean = false,
+    val hasVariables: Boolean = false,
 )
 
 data class PromptBrowserUi(
@@ -187,6 +188,16 @@ fun PromptCardContent(prompt: PromptCardUi, onOpen: () -> Unit, onFavorite: () -
                             }
                         }
                         if (prompt.tags.size > 2) Text("+${prompt.tags.size - 2}", style = MaterialTheme.typography.labelSmall)
+                        if (prompt.hasVariables) {
+                            Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.extraSmall) {
+                                Text(
+                                    "{x}",
+                                    Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                        }
                     }
                 }
                 IconToggleButton(checked = prompt.favorite, onCheckedChange = { onFavorite() }) {

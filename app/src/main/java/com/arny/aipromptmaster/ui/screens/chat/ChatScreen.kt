@@ -255,6 +255,14 @@ fun ChatRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val inputText by viewModel.currentInputText.collectAsStateWithLifecycle()
+    val pendingDraft by ChatDraftRelay.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingDraft) {
+        val draft = pendingDraft
+        if (!draft.isNullOrBlank()) {
+            viewModel.updateInputText(draft)
+            ChatDraftRelay.consume()
+        }
+    }
     val attachedFiles by viewModel.attachedFiles.collectAsStateWithLifecycle()
     val responseMetrics by viewModel.responseMetrics.collectAsStateWithLifecycle()
     val thinking by viewModel.thinking.collectAsStateWithLifecycle()

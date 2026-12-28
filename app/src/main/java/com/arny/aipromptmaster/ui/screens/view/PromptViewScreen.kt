@@ -163,7 +163,8 @@ fun PromptDetailsPreview_Content_Dark() {
 fun PromptDetailsScreen(
     viewModel: PromptViewViewModel = koinViewModel(),
     onBack: () -> Unit,
-    navigateToEdit: (String?) -> Unit
+    navigateToEdit: (String?) -> Unit,
+    onSendToChat: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -228,6 +229,7 @@ fun PromptDetailsScreen(
     // 4. Отображение контента (Stateless)
     PromptDetailsContent(
         uiState = uiState,
+        onSendToChat = onSendToChat,
         // Здесь мы превращаем UI-события в вызовы методов VM
         onEvent = { intent ->
             when (intent) {
@@ -245,31 +247,10 @@ fun PromptDetailsScreen(
 fun PromptDetailsContent(
     uiState: PromptViewUiState,
     onEvent: (PromptUiIntent) -> Unit,
+    onSendToChat: (String) -> Unit = {},
 ) {
     Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            // FAB для копирования всего контента
-            if (uiState is PromptViewUiState.Content) {
-                ExtendedFloatingActionButton(
-                    text = { Text(stringResource(R.string.copy)) },
-                        icon = { Icon(Icons.Default.ContentCopy, null) },
-                        onClick = {
-                            // Логика получения полного контента (можно вынести в VM или оставить helper)
-                            val fullContent = buildString {
-                                if (uiState.currentContent.ru.isNotEmpty()) append("🇷🇺 Русский:\n${uiState.currentContent.ru}\n\n")
-                                if (uiState.currentContent.en.isNotEmpty()) append("🇬🇧 English:\n${uiState.currentContent.en}")
-                            }
-                            onEvent(
-                                PromptUiIntent.CopyText(
-                                    text = fullContent,
-                                    label = "Полный промпт скопирован"
-                                )
-                            )
-                        }
-                )
-            }
-        }
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -307,7 +288,8 @@ fun PromptDetailsContent(
                         onDelete = {
                             onEvent(PromptUiIntent.RequestDelete)
                         },
-                        navigateToEdit = { onEvent(PromptUiIntent.NavigateToEdit) }
+                        navigateToEdit = { onEvent(PromptUiIntent.NavigateToEdit) },
+                        onSendToChat = onSendToChat
                     )
                 }
 
@@ -326,13 +308,20 @@ private fun PromptViewContent(
     onVariantSelected: (Int) -> Unit,
     onCopyText: (String, String) -> Unit,
     onDelete: () -> Unit,
-    navigateToEdit: (String?) -> Unit
+    navigateToEdit: (String?) -> Unit,
+    onSendToChat: (String) -> Unit,
 ) {
 val prompt = state.prompt
-    com.arny.sharedui.PromptViewer(
-        state = com.arny.sharedui.PromptFormUi(prompt.title, prompt.description.orEmpty(), prompt.category, prompt.tags,
+    com.arny.sharedui.PromptInteractiveContent(
+        promptId = prompt.id,
+        form = com.arny.sharedui.PromptFormUi(prompt.title, prompt.description.orEmpty(), prompt.category, prompt.tags,
             state.currentContent.ru, state.currentContent.en),
-        onCopy = { onCopyText(it, "Промпт скопирован") },
+        definitions = prompt.wireDocument?.variables.orEmpty(),
+        storedValues = prompt.variables,
+        onCopy = { text, missingKeys ->
+            onCopyText(text, com.arny.sharedui.promptCopyConfirmation(missingKeys))
+        },
+        onSendToChat = onSendToChat,
         header = {
             Row(verticalAlignment = Alignment.Top) {
                 Text(prompt.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))

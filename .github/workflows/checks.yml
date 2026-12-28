@@ -47,7 +47,7 @@ jobs:
       - name: Compile all tests and run offline catalog checks
         env:
           PROMPT_SCREENSHOT_DIR: ${{ runner.temp }}/ui-screenshots
-        run: ./gradlew.bat -PdesktopBuildType=release :prompt-contract:jvmTest :shared:desktopTest :desktopApp:createDistributable --console=plain
+        run: ./gradlew.bat -PdesktopBuildType=release :prompt-contract:jvmTest :shared-ui:jvmTest :shared:desktopTest :desktopApp:createDistributable --console=plain
       - name: Verify debug tools cannot enter an installer
         run: |
           ./gradlew.bat -PdesktopBuildType=debug :shared:desktopTest --tests '*MultiStackRestorationTest' --console=plain

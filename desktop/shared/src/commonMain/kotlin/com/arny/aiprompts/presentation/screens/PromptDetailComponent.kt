@@ -47,6 +47,7 @@ sealed interface PromptDetailEvent {
     data class ContentChanged(val lang: PromptLanguage, val newContent: String) : PromptDetailEvent
     data class TagAdded(val tag: String) : PromptDetailEvent
     data class TagRemoved(val tag: String) : PromptDetailEvent
+    data class SendToChat(val text: String) : PromptDetailEvent
 }
 
 interface PromptDetailComponent {
@@ -65,6 +66,7 @@ class DefaultPromptDetailComponent(
     private val promptId: String,
     private val onNavigateBack: () -> Unit,
     improvePromptUseCase: com.arny.aiprompts.domain.usecase.ImprovePromptUseCase? = null,
+    private val onSendToChat: (String) -> Unit = {},
 ) : PromptDetailComponent, ComponentContext by componentContext {
 
     private var currentPromptId = promptId
@@ -274,6 +276,7 @@ class DefaultPromptDetailComponent(
                     it.copy(draftPrompt = it.draftPrompt?.copy(tags = currentTags - event.tag))
                 }
             }
+            is PromptDetailEvent.SendToChat -> onSendToChat(event.text)
         }
     }
 
