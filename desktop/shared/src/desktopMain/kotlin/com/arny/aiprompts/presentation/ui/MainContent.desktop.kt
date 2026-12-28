@@ -192,7 +192,15 @@ fun MainContentDesktopImpl(component: MainComponent) {
         com.arny.sharedui.AdaptiveAppShell(
             destinations = destinations,
             selectedId = state.currentScreen.name,
-            onSelect = { id -> select(MainScreen.valueOf(id)) }
+            onSelect = { id -> select(MainScreen.valueOf(id)) },
+            sidebarFooter = {
+                Text(
+                    "Каталог · ${prompts.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
         ) { layout ->
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f)) {

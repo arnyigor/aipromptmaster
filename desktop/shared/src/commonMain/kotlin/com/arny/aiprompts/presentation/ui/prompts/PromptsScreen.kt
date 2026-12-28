@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.time.ExperimentalTime::class)
+
 package com.arny.aiprompts.presentation.ui.prompts
 
 import androidx.compose.foundation.layout.Column
@@ -5,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import com.arny.aiprompts.domain.model.Prompt
@@ -36,11 +39,15 @@ fun PromptsScreen(
             values = prompt.variables
         )
     }
+    var activeFacets by rememberSaveable { mutableStateOf(setOf<PromptFacet>()) }
     val cards = remember(state.currentPrompts, state.selectedPromptId) {
         state.currentPrompts.map {
             PromptCardUi(
                 it.id, it.title, it.description.orEmpty(), it.tags, it.isFavorite, it.id == state.selectedPromptId,
-                hasVariables = it.wireDocument?.variables?.isNotEmpty() == true || it.variables.isNotEmpty()
+                hasVariables = it.wireDocument?.variables?.isNotEmpty() == true || it.variables.isNotEmpty(),
+                isBilingual = it.content?.ru?.isNotBlank() == true && it.content?.en?.isNotBlank() == true,
+                isLocalOrModified = it.isLocal ||
+                    (it.createdAt != null && it.modifiedAt != null && it.modifiedAt > it.createdAt)
             )
         }
     }
@@ -51,8 +58,12 @@ fun PromptsScreen(
             category = state.selectedCategory.takeUnless { it == "Все категории" },
             sortOptions = state.availableSortOrders.map { it.title } + "Изменить направление",
             sort = state.selectedSortOrder.title, favoritesOnly = state.isFavoritesOnly,
+            activeFacets = activeFacets,
             loading = state.isLoading, error = state.error?.asString(),
         ),
+        onFacet = { facet ->
+            activeFacets = if (facet in activeFacets) activeFacets - facet else activeFacets + facet
+        },
         onQuery = component::onSearchQueryChanged,
         onCategory = { component.onCategoryChanged(it ?: "Все категории") },
         onOpen = component::onPromptClicked, onFavorite = component::onFavoriteClicked,

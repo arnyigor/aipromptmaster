@@ -32,6 +32,8 @@ data class PromptCardUi(
     val selected: Boolean = false,
     val canDelete: Boolean = false,
     val hasVariables: Boolean = false,
+    val isBilingual: Boolean = false,
+    val isLocalOrModified: Boolean = false,
 )
 
 data class PromptBrowserUi(
@@ -44,12 +46,13 @@ data class PromptBrowserUi(
     val sortOptions: List<String> = emptyList(),
     val sort: String = "",
     val favoritesOnly: Boolean = false,
+    val activeFacets: Set<PromptFacet> = emptySet(),
     val loading: Boolean = false,
     val error: String? = null,
 )
 
 /** Shared screen content. Navigation, persistence, clipboard and confirmation remain host actions. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PromptBrowser(
     state: PromptBrowserUi,
@@ -70,7 +73,15 @@ fun PromptBrowser(
     onQuickSendToChat: ((PromptCardUi) -> Unit)? = null,
     onQuickToggleFavorite: ((PromptCardUi) -> Unit)? = null,
     snackbarHost: @Composable () -> Unit = {},
+    onFacet: ((PromptFacet) -> Unit)? = null,
+    onImproveQuery: ((String) -> Unit)? = null,
 ) {
+    val visiblePrompts = remember(state.prompts, state.activeFacets) {
+        state.prompts.filter { matchesPromptFacets(it, state.activeFacets) }
+    }
+    val facetCounts = remember(state.prompts, state.activeFacets) {
+        promptFacetCounts(state.prompts, state.activeFacets)
+    }
     Scaffold(
         topBar = header,
         snackbarHost = snackbarHost,
@@ -80,22 +91,36 @@ fun PromptBrowser(
         contentWindowInsets = WindowInsets(0.dp),
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PromptBrowserFilters(state, onQuery, onCategory, onSort, onFavoritesOnly, onTag, searchShortcutHint)
+            PromptBrowserFilters(state, onQuery, onCategory, onSort, onFavoritesOnly, onTag, searchShortcutHint, onFacet, facetCounts)
             status()
             when {
                 state.loading && state.prompts.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 state.error != null && state.prompts.isEmpty() -> Box(Modifier.fillMaxSize().padding(16.dp), Alignment.Center) { Text(state.error) }
-                state.prompts.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
+                visiblePrompts.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
+                    val hasFilters = state.query.isNotBlank() || state.category != null || state.favoritesOnly ||
+                        state.selectedTags.isNotEmpty() || state.activeFacets.isNotEmpty()
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(Icons.Default.Search, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Промпты не найдены", style = MaterialTheme.typography.titleMedium)
-                        if (state.query.isNotBlank() || state.category != null || state.favoritesOnly || state.selectedTags.isNotEmpty()) {
-                            Text("Попробуйте изменить поиск или фильтры", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            TextButton(onClick = {
+                        Text(
+                            text = when {
+                                state.query.isNotBlank() -> "Поиск «${state.query.trim()}» ничего не дал"
+                                hasFilters -> "По фильтрам ничего не найдено"
+                                else -> "Промпты не найдены"
+                            },
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text("Попробуйте изменить запрос или сбросить фильтры", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (hasFilters) Button(onClick = {
                                 onQuery(""); onCategory(null)
                                 if (state.favoritesOnly) onFavoritesOnly?.invoke()
                                 state.selectedTags.forEach { onTag?.invoke(it) }
+                                state.activeFacets.forEach { onFacet?.invoke(it) }
                             }) { Text("Сбросить фильтры") }
+                            OutlinedButton(onClick = onCreate) { Text("Создать свой промпт") }
+                            if (onImproveQuery != null && state.query.isNotBlank()) {
+                                TextButton(onClick = { onImproveQuery(state.query) }) { Text("Улучшить запрос") }
+                            }
                         }
                     }
                 }
@@ -104,7 +129,7 @@ fun PromptBrowser(
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(state.prompts, key = { it.id }) { prompt ->
+                    items(visiblePrompts, key = { it.id }) { prompt ->
                         PromptCardContent(
                             prompt, { onOpen(prompt.id) }, { onFavorite(prompt.id) },
                             onCopy?.let { { it(prompt.id) } }, onDelete?.let { { it(prompt.id) } }, Modifier.animateItem(),
@@ -124,6 +149,8 @@ private fun PromptBrowserFilters(
     state: PromptBrowserUi, onQuery: (String) -> Unit, onCategory: (String?) -> Unit,
     onSort: ((String) -> Unit)?, onFavoritesOnly: (() -> Unit)?, onTag: ((String) -> Unit)?,
     searchShortcutHint: String? = null,
+    onFacet: ((PromptFacet) -> Unit)? = null,
+    facetCounts: Map<PromptFacet, Int> = emptyMap(),
 ) {
     var sortOpen by remember { mutableStateOf(false) }
     var categoryOpen by remember { mutableStateOf(false) }
@@ -176,6 +203,15 @@ private fun PromptBrowserFilters(
             }
             if (onFavoritesOnly != null) item("favorite") {
                 FilterChip(selected = state.favoritesOnly, onClick = onFavoritesOnly, label = { Text("Избранное") })
+            }
+            if (onFacet != null) {
+                items(PromptFacet.entries, key = { "facet:${it.name}" }) { facet ->
+                    FilterChip(
+                        selected = facet in state.activeFacets,
+                        onClick = { onFacet(facet) },
+                        label = { Text("${facet.title} · ${facetCounts[facet] ?: 0}", maxLines = 1) }
+                    )
+                }
             }
             if (onTag != null && state.tags.isNotEmpty()) item("tags-toggle") {
                 AssistChip(

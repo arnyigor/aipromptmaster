@@ -61,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -220,19 +221,26 @@ fun PromptListScreenContent(
     onIntent: (PromptListIntent) -> Unit,
     onNavigateToEdit: (String?) -> Unit,
 ) {
+    var activeFacets by rememberSaveable { mutableStateOf(setOf<com.arny.sharedui.PromptFacet>()) }
     val cards = remember(uiState.prompts) { uiState.prompts.map { prompt ->
         com.arny.sharedui.PromptCardUi(
             prompt.id, prompt.title, prompt.description.orEmpty(), prompt.tags, prompt.isFavorite,
             canDelete = prompt.isLocal,
-            hasVariables = prompt.wireDocument?.variables?.isNotEmpty() == true || prompt.variables.isNotEmpty()
+            hasVariables = prompt.wireDocument?.variables?.isNotEmpty() == true || prompt.variables.isNotEmpty(),
+            isBilingual = prompt.content.ru.isNotBlank() && prompt.content.en.isNotBlank(),
+            isLocalOrModified = prompt.isLocal || prompt.modifiedAt.after(prompt.createdAt)
         )
     } }
     com.arny.sharedui.PromptBrowser(
         state = com.arny.sharedui.PromptBrowserUi(
             prompts = cards, query = uiState.query, categories = uiState.availableCategories,
             category = uiState.selectedCategory, tags = uiState.availableTags, selectedTags = uiState.selectedTags,
-            favoritesOnly = uiState.favoritesOnly, sort = uiState.sortOrder, sortOptions = uiState.sortOptions,
+            favoritesOnly = uiState.favoritesOnly, activeFacets = activeFacets,
+            sort = uiState.sortOrder, sortOptions = uiState.sortOptions,
         ),
+        onFacet = { facet ->
+            activeFacets = if (facet in activeFacets) activeFacets - facet else activeFacets + facet
+        },
         onQuery = { onIntent(PromptListIntent.SearchQueryChanged(it)) },
         onCategory = { onIntent(PromptListIntent.SelectCategory(it)) },
         onTag = { onIntent(PromptListIntent.ToggleTag(it)) },

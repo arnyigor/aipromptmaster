@@ -25,6 +25,7 @@ fun AdaptiveAppShell(
     destinations: List<AppDestination>, selectedId: String, onSelect: (String) -> Unit,
     modifier: Modifier = Modifier, navigationVisible: Boolean = true,
     topBar: @Composable () -> Unit = {},
+    sidebarFooter: @Composable () -> Unit = {},
     content: @Composable (WindowLayout) -> Unit
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -56,6 +57,7 @@ fun AdaptiveAppShell(
                                 label = { Text(item.title) }, selected = item.id == selectedId,
                                 onClick = { onSelect(item.id) }, icon = { Icon(item.icon, item.title) }
                             ) }
+                            sidebarFooter()
                         }
                     }
                     key("screen-content") { ContentReveal(selectedId, Modifier.weight(1f).fillMaxHeight()) { content(layout) } }
