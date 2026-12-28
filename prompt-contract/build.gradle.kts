@@ -27,4 +27,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         inputs.file(archive)
         environment("PROMPT_CATALOG_ARCHIVE", archive)
     }
+    providers.environmentVariable("PROMPT_CATALOG_DIR").orNull?.let { dir ->
+        inputs.dir(dir)
+        environment("PROMPT_CATALOG_DIR", dir)
+    }
 }
