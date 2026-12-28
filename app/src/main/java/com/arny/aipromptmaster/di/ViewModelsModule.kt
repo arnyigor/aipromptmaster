@@ -30,6 +30,7 @@ val viewModelModule = module {
             fileRepository = get(),
             interactor = get(),
             modelRepository = get(),
+            promptsInteractor = get(),
             savedState = get()
         )
     }

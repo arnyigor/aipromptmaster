@@ -210,7 +210,7 @@ fun MainContentDesktopImpl(component: MainComponent) {
                                         onOpenChatWithText = component::sendTextToChat
                                     )
                                     is MainComponent.Child.PromptDetails -> AdaptivePromptDetailLayout(instance.component)
-                                    is MainComponent.Child.Chat -> LlmScreen(instance.component)
+                                    is MainComponent.Child.Chat -> LlmScreen(instance.component, templatePrompts = prompts)
                                     is MainComponent.Child.ScraperWizard -> ScraperWizardScreen(instance.component, onNavigateBack = component::navigateToPrompts)
                                     is MainComponent.Child.Import -> ImporterScreen(instance.component)
                                     is MainComponent.Child.Settings -> SettingsScreen(instance.component)

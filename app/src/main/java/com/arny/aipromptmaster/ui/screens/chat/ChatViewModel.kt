@@ -13,6 +13,8 @@ import androidx.lifecycle.viewModelScope
 import com.arny.aipromptmaster.R
 import com.arny.aipromptmaster.data.models.FileProcessingResult
 import com.arny.aipromptmaster.domain.interactors.ILLMInteractor
+import com.arny.aipromptmaster.domain.interactors.IPromptsInteractor
+import com.arny.aipromptmaster.domain.models.Prompt
 import com.arny.aipromptmaster.domain.models.ChatMessage
 import com.arny.aipromptmaster.domain.models.ChatRole
 import com.arny.aipromptmaster.domain.models.DataResult
@@ -110,10 +112,15 @@ class ChatViewModel(
     private val interactor: ILLMInteractor,
     private val fileRepository: IFileRepository,
     private val modelRepository: ModelRepository,
+    private val promptsInteractor: IPromptsInteractor,
     private val conversationId: String?,
     private val savedState: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle()
 ) : ViewModel() {
     private val sendMutex = Mutex()
+
+    /** Промпты для `/`-шаблонов в композере и палитры шаблонов. */
+    val prompts: StateFlow<List<Prompt>> = promptsInteractor.observeAllPrompts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     private val _isSending = MutableStateFlow(false)
     private val _isStreamingResponse = MutableStateFlow(false)

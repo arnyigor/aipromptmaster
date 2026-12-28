@@ -1,6 +1,7 @@
 package com.arny.aipromptmaster.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation3.runtime.entryProvider
 import com.arny.aipromptmaster.domain.models.AppConstants
 import com.arny.aipromptmaster.ui.models.ModelsScreen
@@ -33,6 +34,7 @@ fun rememberAppEntryProvider(
     navigateToEdit: (String?) -> Unit,
     onBack: () -> Unit,
     onSendToChat: (String) -> Unit,
+    onSaveAsPrompt: (String) -> Unit,
 ) = entryProvider {
 
     // ============ HOME / PROMPTS ============
@@ -86,6 +88,7 @@ fun rememberAppEntryProvider(
             viewModel = viewModel,
             onModelsClick = onModelsClick,
             onSystemClick = onSystemClick,
+            onSaveAsPrompt = onSaveAsPrompt,
         )
     }
 
@@ -137,6 +140,12 @@ fun rememberAppEntryProvider(
                     vm::class.simpleName, promptId
                 )
             }
+
+        LaunchedEffect(viewModel, promptId) {
+            if (promptId == null) {
+                PromptDraftRelay.consume()?.let { viewModel.applyDraftFromChat(it) }
+            }
+        }
 
         PromptEditScreen(
             viewModel = viewModel,

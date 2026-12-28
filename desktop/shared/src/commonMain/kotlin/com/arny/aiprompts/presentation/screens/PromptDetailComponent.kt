@@ -67,6 +67,7 @@ class DefaultPromptDetailComponent(
     private val onNavigateBack: () -> Unit,
     improvePromptUseCase: com.arny.aiprompts.domain.usecase.ImprovePromptUseCase? = null,
     private val onSendToChat: (String) -> Unit = {},
+    private val initialDraftText: String = "",
 ) : PromptDetailComponent, ComponentContext by componentContext {
 
     private var currentPromptId = promptId
@@ -123,7 +124,7 @@ class DefaultPromptDetailComponent(
         draftPrompt = Prompt(
             id = currentPromptId,
             title = "",
-            content = PromptContent(ru = "", en = ""),
+            content = PromptContent(ru = initialDraftText, en = ""),
             description = null,
             category = "general",
             tags = emptyList(),

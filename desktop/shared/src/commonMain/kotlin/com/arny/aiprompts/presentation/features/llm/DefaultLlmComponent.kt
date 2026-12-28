@@ -31,6 +31,7 @@ class DefaultLlmComponent(
     private val llmInteractor: ILLMInteractor,
     private val onBack: () -> Unit,
     initialPrompt: String = "",
+    private val onSaveAsPrompt: (String) -> Unit = {},
 ) : LlmComponent, ComponentContext by componentContext {
 
     /** Scope для корутин, привязанный к жизненному циклу. */
@@ -386,6 +387,10 @@ class DefaultLlmComponent(
             catch (e: Exception) { _uiState.update { it.copy(errorMessage = e.message ?: "Ошибка редактирования") } }
             finally { _uiState.update { it.copy(requestActive = false) }; streamingJob = null }
         }
+    }
+
+    override fun onSaveMessageAsPrompt(text: String) {
+        if (text.isNotBlank()) onSaveAsPrompt(text)
     }
 
     override fun onDeleteMessage(messageId: String) {

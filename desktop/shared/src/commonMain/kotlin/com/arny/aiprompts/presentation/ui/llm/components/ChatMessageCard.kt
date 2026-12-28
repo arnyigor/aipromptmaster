@@ -48,6 +48,8 @@ fun ChatMessageCard(
     onRetry: () -> Unit = {},
     onEdit: () -> Unit = {},
     onCopy: () -> Unit = {},
+    onCopyWithReasoning: (() -> Unit)? = null,
+    onSaveAsPrompt: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
 val isUser = message.role == ChatMessageRole.USER
@@ -88,6 +90,16 @@ val isUser = message.role == ChatMessageRole.USER
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(formatMessageTime(message.timestamp), style = MaterialTheme.typography.labelSmall)
                     IconButton(onClick = onCopy) { Icon(Icons.Default.ContentCopy, "Копировать") }
+                    if (!isUser && onCopyWithReasoning != null) {
+                        IconButton(onClick = onCopyWithReasoning) {
+                            Icon(Icons.Default.Description, "Копировать с рассуждениями")
+                        }
+                    }
+                    if (!isUser && onSaveAsPrompt != null) {
+                        IconButton(onClick = onSaveAsPrompt) {
+                            Icon(Icons.Default.Save, "Сохранить как промпт")
+                        }
+                    }
                     if (isUser) IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Редактировать") }
                     if (!isUser || isLast) IconButton(onClick = onRetry) { Icon(Icons.Default.Refresh, "Повторить ответ") }
                 }

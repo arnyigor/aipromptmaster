@@ -94,6 +94,9 @@ interface LlmComponent {
     /** Удаление сообщения. */
     fun onDeleteMessage(messageId: String)
 
+    /** Сохранить чистый ответ ассистента как новый промпт. */
+    fun onSaveMessageAsPrompt(text: String)
+
     /** Очистка истории текущего чата. */
     fun clearChat()
 

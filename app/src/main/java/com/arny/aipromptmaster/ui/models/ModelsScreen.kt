@@ -307,35 +307,32 @@ fun ModelsScreenContent(
                     }
                 }
             } else {
-                // Группируем по провайдеру: модели разных профилей идут одним списком,
-                // но с заголовками, чтобы было видно, откуда каждая модель.
-                // Избранные идут первой группой, затем модели по провайдерам.
-                val favorites = state.models.filter { it.isFavorite }
-                val rest = state.models.filterNot { it.isFavorite }
-                val grouped = rest.groupBy { it.providerName.ifBlank { it.providerId.ifBlank { "OpenRouter" } } }
-                val sections = buildList {
-                    if (favorites.isNotEmpty()) add("Избранные" to favorites)
-                    grouped.forEach { (provider, models) -> add(provider to models) }
+                // Недавние (выбранная модель) → Локальные → Облачные; без дублей.
+                val groups = remember(state.models) {
+                    com.arny.sharedui.groupModelsForPicker(
+                        models = state.models,
+                        recentIds = state.models.filter { it.isSelected }.map { it.id }.toSet(),
+                        idOf = { it.id },
+                        providerNameOf = { it.providerName },
+                        providerIdOf = { it.providerId }
+                    )
                 }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    sections.forEach { header ->
-                        val provider = header.first
-                        val models = header.second
-                        // Заголовок дублирует чип, когда список уже отфильтрован этим провайдером.
-                        val hideHeader = provider != "Избранные" &&
-                            state.providers.firstOrNull { it.id == state.filter.providerId }?.name == provider
-                        item(key = "header:$provider", contentType = "header") {
+                    groups.forEach { group ->
+                        val hideHeader = group.kind != com.arny.sharedui.ModelGroupKind.CLOUD &&
+                            state.providers.firstOrNull { it.id == state.filter.providerId }?.name == group.title
+                        item(key = "header:${group.kind}", contentType = "header") {
                             if (!hideHeader) Text(
-                                text = provider,
+                                text = group.title,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
                             )
                         }
                         items(
-                            items = models,
+                            items = group.models,
                             key = { it.providerId + "|" + it.id },
                             contentType = { "model" },
                         ) { model ->
@@ -387,6 +384,17 @@ fun ModelItem(
             }
         },
         details = {
+            if (model.providerName.isNotBlank()) {
+                Text("Провайдер: ${model.providerName}", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (com.arny.sharedui.isLocalProvider(model.providerName, model.providerId) && model.isAvailable == false) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Локальный сервер недоступен", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = onCheckAvailabilityClick) { Text("Проверить") }
+                }
+            }
             if (model.rating != null && model.rating > 0) RatingBadge(model.rating)
             Text("Контекст: ${model.contextLength} токенов", style = MaterialTheme.typography.bodySmall)
             model.availabilityResponseTimeMs?.let { Text("Отклик: ${it} мс", style = MaterialTheme.typography.bodySmall) }

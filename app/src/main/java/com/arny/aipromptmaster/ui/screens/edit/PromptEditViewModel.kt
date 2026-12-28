@@ -106,6 +106,14 @@ class PromptEditViewModel(
         _uiState.update { it.copy(contentRu = c) }
     }
 
+    /** Prefills a clean chat answer into a fresh prompt editor; never overwrites existing content. */
+    fun applyDraftFromChat(text: String) {
+        if (text.isBlank()) return
+        val current = _uiState.value
+        if (current.title.isNotBlank() || current.contentRu.isNotBlank() || current.contentEn.isNotBlank()) return
+        _uiState.update { it.copy(contentRu = text) }
+    }
+
     fun updateContentEn(c: String) {
         _uiState.update { it.copy(contentEn = c) }
     }

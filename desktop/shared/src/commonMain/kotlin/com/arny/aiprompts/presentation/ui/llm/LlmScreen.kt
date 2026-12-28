@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.arny.aiprompts.data.model.ChatMessageRole
+import com.arny.aiprompts.domain.model.Prompt
 import com.arny.aiprompts.presentation.features.llm.LlmComponent
 import com.arny.aiprompts.presentation.features.llm.LlmUiState
 import com.arny.aiprompts.presentation.features.llm.ModelCategory
@@ -39,6 +40,16 @@ import com.arny.aiprompts.presentation.features.llm.ModelSortOrder
 import com.arny.aiprompts.presentation.ui.llm.components.*
 import com.arny.aiprompts.presentation.ui.llm.theme.*
 import com.arny.aiprompts.results.DataResult
+import com.arny.promptcontract.PromptTemplateEngine
+import com.arny.sharedui.CommandPaletteItem
+import com.arny.sharedui.ComposerContextUsage
+import com.arny.sharedui.PromptTemplateInsertDialog
+import com.arny.sharedui.SlashTrigger
+import com.arny.sharedui.cleanAssistantContent
+import com.arny.sharedui.estimateConversationTokens
+import com.arny.sharedui.formatAnswerWithReasoning
+import com.arny.sharedui.groupModelsForPicker
+import com.arny.sharedui.insertTemplateAtSlash
 import kotlinx.coroutines.launch
 import kotlin.time.ExperimentalTime
 
@@ -49,7 +60,7 @@ import kotlin.time.ExperimentalTime
  * @param component Компонент для управления логикой
  */
 @Composable
-fun LlmScreen(component: LlmComponent) {
+fun LlmScreen(component: LlmComponent, templatePrompts: List<Prompt> = emptyList()) {
     val uiState by component.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -81,13 +92,15 @@ fun LlmScreen(component: LlmComponent) {
                 // Desktop layout: Sidebar | Chat | Parameters
                 DesktopLayout(
                     uiState = uiState,
-                    component = component
+                    component = component,
+                    templatePrompts = templatePrompts
                 )
             } else {
                 // Mobile layout
                 MobileLayout(
                     uiState = uiState,
-                    component = component
+                    component = component,
+                    templatePrompts = templatePrompts
                 )
             }
         }
@@ -134,7 +147,8 @@ fun LlmScreen(component: LlmComponent) {
 @Composable
 private fun DesktopLayout(
     uiState: LlmUiState,
-    component: LlmComponent
+    component: LlmComponent,
+    templatePrompts: List<Prompt> = emptyList()
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         // Header
@@ -177,7 +191,8 @@ private fun DesktopLayout(
             ChatArea(
                 uiState = uiState,
                 component = component,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                templatePrompts = templatePrompts
             )
 
             VerticalDivider(modifier = Modifier.fillMaxHeight())
@@ -209,7 +224,8 @@ private fun DesktopLayout(
 @Composable
 private fun MobileLayout(
     uiState: LlmUiState,
-    component: LlmComponent
+    component: LlmComponent,
+    templatePrompts: List<Prompt> = emptyList()
 ) {
 val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -235,7 +251,7 @@ val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
                 onMenuClick = { scope.launch { drawerState.open() } },
                 onModelClick = component::toggleModelDialog, onSettingsClick = { showParams = true })
             HorizontalDivider()
-            ChatArea(uiState, component, Modifier.weight(1f))
+            ChatArea(uiState, component, Modifier.weight(1f), templatePrompts)
         }
     }
     if (showParams) {
@@ -257,9 +273,41 @@ val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 private fun ChatArea(
     uiState: LlmUiState,
     component: LlmComponent,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    templatePrompts: List<Prompt> = emptyList()
 ) {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var pendingTemplate by remember { mutableStateOf<Pair<Prompt, SlashTrigger?>?>(null) }
+    fun templateContent(prompt: Prompt): String =
+        prompt.content?.ru?.takeIf { it.isNotBlank() } ?: prompt.content?.en.orEmpty()
+    val templateItems = remember(templatePrompts) {
+        templatePrompts.map { prompt ->
+            val text = prompt.content?.ru?.takeIf { it.isNotBlank() } ?: prompt.content?.en.orEmpty()
+            CommandPaletteItem.Prompt(
+                id = prompt.id,
+                title = prompt.title,
+                category = prompt.category,
+                tags = prompt.tags,
+                content = listOf(prompt.content?.ru.orEmpty(), prompt.content?.en.orEmpty(), prompt.description.orEmpty())
+                    .filter { it.isNotBlank() }.joinToString("\n"),
+                hasVariables = prompt.wireDocument?.variables?.isNotEmpty() == true || prompt.variables.isNotEmpty(),
+                favorite = prompt.isFavorite,
+                previewSnippet = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty().take(80)
+            )
+        }
+    }
+    val contextUsage = remember(uiState.messages, uiState.prompt, uiState.currentSystemPrompt, uiState.selectedModel) {
+        ComposerContextUsage(
+            usedTokens = estimateConversationTokens(
+                systemPrompt = uiState.currentSystemPrompt,
+                messageContents = uiState.messages.map { it.content },
+                draft = uiState.prompt
+            ),
+            limitTokens = uiState.selectedModel?.contextLength
+                ?.takeIf { it > 0 }?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
+        )
+    }
+
     Column(modifier = modifier.fillMaxHeight()) {
         // Messages
         MessagesList(
@@ -269,6 +317,7 @@ private fun ChatArea(
             onRetry = component::onRetryMessage,
             onEdit = { id, _ -> component.onBeginEditMessage(id) },
             onCopy = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(it)) },
+            onSaveAsPrompt = { text -> component.onSaveMessageAsPrompt(text) },
             modifier = Modifier.weight(1f)
         )
 
@@ -284,6 +333,24 @@ private fun ChatArea(
             canSend = uiState.canSendMessage,
             modifier = Modifier.fillMaxWidth(),
             sendOnEnter = true,
+            contextUsage = contextUsage,
+            templates = templateItems,
+            onTemplateChosen = { item, trigger ->
+                val prompt = templatePrompts.firstOrNull { it.id == item.id }
+                if (prompt != null) {
+                    val text = templateContent(prompt)
+                    val analysis = PromptTemplateEngine.analyze(
+                        text,
+                        prompt.wireDocument?.variables.orEmpty(),
+                        prompt.variables
+                    )
+                    if (analysis.hasInTextVariables) {
+                        pendingTemplate = prompt to trigger
+                    } else {
+                        component.onPromptChanged(insertTemplateAtSlash(uiState.prompt, trigger, text))
+                    }
+                }
+            },
             onAttach = { com.arny.aiprompts.platform.pickChatAttachments(component::onAttachmentsAdded, component::onAttachmentError) },
             attachments = {
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -300,6 +367,25 @@ private fun ChatArea(
             },
         )
     }
+
+    pendingTemplate?.let { (prompt, trigger) ->
+        PromptTemplateInsertDialog(
+            promptId = prompt.id,
+            title = prompt.title,
+            content = templateContent(prompt),
+            definitions = prompt.wireDocument?.variables.orEmpty(),
+            storedValues = prompt.variables,
+            onDismiss = { pendingTemplate = null },
+            onInsert = { ready ->
+                component.onPromptChanged(insertTemplateAtSlash(uiState.prompt, trigger, ready))
+                pendingTemplate = null
+            },
+            onInsertAsSystem = { ready ->
+                component.onSystemPromptChanged(ready)
+                pendingTemplate = null
+            }
+        )
+    }
 }
 
 @Composable
@@ -309,6 +395,7 @@ private fun MessagesList(
     onRetry: (String) -> Unit,
     onEdit: (String, String) -> Unit,
     onCopy: (String) -> Unit,
+    onSaveAsPrompt: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -358,7 +445,17 @@ private fun MessagesList(
                         isLast = message == messages.last(),
                         onRetry = { onRetry(message.id) },
                         onEdit = { onEdit(message.id, "") },
-                        onCopy = { onCopy(message.content) }
+                        onCopy = { onCopy(message.content) },
+                        onCopyWithReasoning = message.reasoning
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { reasoning ->
+                                { onCopy(formatAnswerWithReasoning(message.content, reasoning)) }
+                            },
+                        onSaveAsPrompt = if (message.role != ChatMessageRole.USER) {
+                            { onSaveAsPrompt(cleanAssistantContent(message.content)) }
+                        } else {
+                            null
+                        }
                     )
                 }
             }
@@ -502,18 +599,38 @@ internal fun ModelSelectionDialog(
                                     Text("Модели не найдены")
                                 }
                             } else {
+                                val groups = groupModelsForPicker(
+                                    models = models,
+                                    recentIds = setOfNotNull(uiState.selectedModel?.id),
+                                    idOf = { it.id },
+                                    providerNameOf = { "" },
+                                    providerIdOf = { "" },
+                                    localOf = { _, _, _ -> false }
+                                )
                                 LazyColumn(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    items(models, key = { it.id }) { model ->
-                                        ModelListItem(
-                                            model = model,
-                                            isSelected = model.isSelected,
-                                            onClick = {
-                                                onModelSelected(model.id)
-                                                onDismiss()
+                                    groups.forEach { group ->
+                                        item(key = "header:${group.kind}") {
+                                            if (groups.size > 1 || group.kind != com.arny.sharedui.ModelGroupKind.CLOUD) {
+                                                Text(
+                                                    group.title,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                                                )
                                             }
-                                        )
+                                        }
+                                        items(group.models, key = { it.id }) { model ->
+                                            ModelListItem(
+                                                model = model,
+                                                isSelected = model.isSelected,
+                                                onClick = {
+                                                    onModelSelected(model.id)
+                                                    onDismiss()
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -525,11 +642,18 @@ internal fun ModelSelectionDialog(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Text(
-                                    text = "Ошибка загрузки",
+                                    text = "Не удалось загрузить модели",
                                     color = MaterialTheme.colorScheme.error
                                 )
-                                TextButton(onClick = onRefresh) {
-                                    Text("Повторить")
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "Если используется локальный сервер (Ollama, LM Studio, Jan), проверьте, что он запущен.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Button(onClick = onRefresh) {
+                                    Text("Проверить")
                                 }
                             }
                         }

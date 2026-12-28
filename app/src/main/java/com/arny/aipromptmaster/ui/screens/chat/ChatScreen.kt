@@ -48,7 +48,9 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Expand
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
@@ -101,8 +103,18 @@ import com.arny.aipromptmaster.domain.models.ChatRole
 import com.arny.aipromptmaster.domain.models.FileAttachment
 import com.arny.aipromptmaster.domain.models.FileAttachmentMetadata
 import com.arny.aipromptmaster.domain.models.MessageState
+import com.arny.aipromptmaster.domain.models.Prompt
 import com.arny.aipromptmaster.domain.models.errors.DomainError
 import com.arny.aipromptmaster.ui.models.TypingIndicator
+import com.arny.promptcontract.PromptTemplateEngine
+import com.arny.sharedui.CommandPaletteItem
+import com.arny.sharedui.ComposerContextUsage
+import com.arny.sharedui.PromptTemplateInsertDialog
+import com.arny.sharedui.SlashTrigger
+import com.arny.sharedui.cleanAssistantContent
+import com.arny.sharedui.estimateConversationTokens
+import com.arny.sharedui.formatAnswerWithReasoning
+import com.arny.sharedui.insertTemplateAtSlash
 import com.arny.aipromptmaster.ui.navigation.LocalTopBarManager
 import com.arny.aipromptmaster.ui.theme.AIPromptMasterComposeTheme
 import com.arny.aipromptmaster.ui.theme.MarkdownColorPalette
@@ -252,9 +264,11 @@ fun ChatRoute(
     viewModel: ChatViewModel,
     onModelsClick: () -> Unit,
     onSystemClick: (String) -> Unit,
+    onSaveAsPrompt: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val inputText by viewModel.currentInputText.collectAsStateWithLifecycle()
+    val templatePrompts by viewModel.prompts.collectAsStateWithLifecycle()
     val pendingDraft by ChatDraftRelay.pending.collectAsStateWithLifecycle()
     LaunchedEffect(pendingDraft) {
         val draft = pendingDraft
@@ -319,6 +333,8 @@ fun ChatRoute(
         inputText = inputText,
         attachedFiles = attachedFiles,
         responseMetrics = responseMetrics,
+        templatePrompts = templatePrompts,
+        onSaveAsPrompt = onSaveAsPrompt,
         uiEvents = viewModel.uiEvents,
         updateInputText = viewModel::updateInputText,
         sendMessage = viewModel::sendMessage,
@@ -455,6 +471,8 @@ fun ChatScreen(
     inputText: String = "",
     attachedFiles: List<FileAttachment>,
     responseMetrics: ResponseMetrics? = null,
+    templatePrompts: List<Prompt> = emptyList(),
+    onSaveAsPrompt: (String) -> Unit = {},
     uiEvents: Flow<ChatUiEvent> = emptyFlow(),
     onModelsClick: () -> Unit = {},
     updateInputText: (String) -> Unit = {},
@@ -476,6 +494,54 @@ fun ChatScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var lastError by remember { mutableStateOf<String?>(null) }
+    var pendingTemplate by remember { mutableStateOf<Pair<Prompt, SlashTrigger?>?>(null) }
+
+    fun templateContent(prompt: Prompt): String =
+        prompt.content.ru.takeIf { it.isNotBlank() } ?: prompt.content.en
+
+    val templatePickerItems = remember(templatePrompts) {
+        templatePrompts.map { prompt ->
+            val text = prompt.content.ru.takeIf { it.isNotBlank() } ?: prompt.content.en
+            CommandPaletteItem.Prompt(
+                id = prompt.id,
+                title = prompt.title,
+                category = prompt.category,
+                tags = prompt.tags,
+                content = listOf(prompt.content.ru, prompt.content.en, prompt.description.orEmpty())
+                    .filter { it.isNotBlank() }.joinToString("\n"),
+                hasVariables = prompt.wireDocument?.variables?.isNotEmpty() == true || prompt.variables.isNotEmpty(),
+                favorite = prompt.isFavorite,
+                previewSnippet = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty().take(80)
+            )
+        }
+    }
+    val onTemplateChosen: (CommandPaletteItem.Prompt, SlashTrigger?) -> Unit = { item, trigger ->
+        val prompt = templatePrompts.firstOrNull { it.id == item.id }
+        if (prompt != null) {
+            val text = templateContent(prompt)
+            val analysis = PromptTemplateEngine.analyze(
+                text,
+                prompt.wireDocument?.variables.orEmpty(),
+                prompt.variables
+            )
+            if (analysis.hasInTextVariables) {
+                pendingTemplate = prompt to trigger
+            } else {
+                updateInputText(insertTemplateAtSlash(inputText, trigger, text))
+            }
+        }
+    }
+    val contextUsage = remember(uiState.messages, inputText, uiState.systemPrompt, uiState.selectedModel) {
+        ComposerContextUsage(
+            usedTokens = estimateConversationTokens(
+                systemPrompt = uiState.systemPrompt,
+                messageContents = uiState.messages.map { it.content },
+                draft = inputText
+            ),
+            limitTokens = uiState.selectedModel?.contextLength?.trim()?.toLongOrNull()
+                ?.takeIf { it > 0 }?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
+        )
+    }
 
     LaunchedEffect(uiEvents) {
         uiEvents.collect { event ->
@@ -523,6 +589,9 @@ fun ChatScreen(
                     attachedFiles = attachedFiles,
                     onRemoveFile = removeAttachedFile,
                     clearInput = clearInput,
+                    contextUsage = contextUsage,
+                    templates = templatePickerItems,
+                    onTemplateChosen = onTemplateChosen,
                 )
             }
         }
@@ -542,9 +611,25 @@ fun ChatScreen(
                 onEditMessage = onEditMessage,
                 onShareMessage = onShareMessage,
                 onDeleteMessage = onDeleteMessage,
-                onEditUserMessage = onEditUserMessage
+                onEditUserMessage = onEditUserMessage,
+                onSaveAsPrompt = onSaveAsPrompt
             )
         }
+    }
+
+    pendingTemplate?.let { (prompt, trigger) ->
+        PromptTemplateInsertDialog(
+            promptId = prompt.id,
+            title = prompt.title,
+            content = templateContent(prompt),
+            definitions = prompt.wireDocument?.variables.orEmpty(),
+            storedValues = prompt.variables,
+            onDismiss = { pendingTemplate = null },
+            onInsert = { ready ->
+                updateInputText(insertTemplateAtSlash(inputText, trigger, ready))
+                pendingTemplate = null
+            }
+        )
     }
 }
 
@@ -560,7 +645,8 @@ fun ChatContent(
     onEditMessage: (String) -> Unit = {},
     onShareMessage: (String) -> Unit = {},
     onDeleteMessage: (String) -> Unit = {},
-    onEditUserMessage: ((String, String) -> Unit)? = null
+    onEditUserMessage: ((String, String) -> Unit)? = null,
+    onSaveAsPrompt: (String) -> Unit = {}
 ) {
     val messages = uiState.messages
     val listState = rememberLazyListState()
@@ -632,7 +718,8 @@ fun ChatContent(
                     onEdit = { onEditMessage(message.content) },
                     onShare = { onShareMessage(message.content) },
                     onDelete = { onDeleteMessage(message.id) },
-                    onEditUser = { id, content -> onEditUserMessage?.invoke(id, content) }
+                    onEditUser = { id, content -> onEditUserMessage?.invoke(id, content) },
+                    onSaveAsPrompt = onSaveAsPrompt
                 )
             }
 
@@ -785,7 +872,8 @@ fun MessageBubble(
     onEdit: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
-    onEditUser: (String, String) -> Unit?
+    onEditUser: (String, String) -> Unit?,
+    onSaveAsPrompt: (String) -> Unit = {}
 ) {
     val isSystem by remember(message.role) { derivedStateOf { message.role == ChatRole.SYSTEM } }
     val isUser by remember(message.role) { derivedStateOf { message.role == ChatRole.USER } }
@@ -882,7 +970,11 @@ fun MessageBubble(
                             onCopy = { onCopy(content) },
                             onRetry = onRetry,
                             onShare = onShare,
-                            onDelete = onDelete
+                            onDelete = onDelete,
+                            onSaveAsPrompt = { onSaveAsPrompt(cleanAssistantContent(content)) },
+                            onCopyWithReasoning = message.reasoning?.takeIf { it.isNotBlank() }?.let { reasoning ->
+                                { onCopy(formatAnswerWithReasoning(content, reasoning)) }
+                            }
                         )
                     }
                 }
@@ -1004,7 +1096,9 @@ fun MessageFooterActions(
     onRetry: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSaveAsPrompt: (() -> Unit)? = null,
+    onCopyWithReasoning: (() -> Unit)? = null
 ) {
     Row(
         modifier = modifier
@@ -1017,6 +1111,22 @@ fun MessageFooterActions(
             description = "Copy",
             onClick = onCopy
         )
+
+        onCopyWithReasoning?.let {
+            ActionIcon(
+                icon = Icons.Default.Description,
+                description = "Копировать с рассуждениями",
+                onClick = it
+            )
+        }
+
+        onSaveAsPrompt?.let {
+            ActionIcon(
+                icon = Icons.Default.Save,
+                description = "Сохранить как промпт",
+                onClick = it
+            )
+        }
 
         ActionIcon(
             icon = Icons.Outlined.Refresh,
@@ -1112,12 +1222,18 @@ fun ChatInputArea(
     isStreaming: Boolean,
     attachedFiles: List<FileAttachment>,
     onRemoveFile: (String) -> Unit,
-    clearInput: () -> Unit = {}
+    clearInput: () -> Unit = {},
+    contextUsage: ComposerContextUsage? = null,
+    templates: List<CommandPaletteItem.Prompt> = emptyList(),
+    onTemplateChosen: ((CommandPaletteItem.Prompt, SlashTrigger?) -> Unit)? = null,
 ) {
 com.arny.sharedui.ChatComposer(inputValue, onValueChange, onSendClick, onCancelClick,
         generating = isLoading || isStreaming, canSend = inputValue.isNotBlank() || attachedFiles.isNotEmpty(),
         onAttach = onAttachClick,
         onClear = clearInput,
+        contextUsage = contextUsage,
+        templates = templates,
+        onTemplateChosen = onTemplateChosen,
         attachments = {
             if (attachedFiles.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(attachedFiles, key = { it.id }) { file ->

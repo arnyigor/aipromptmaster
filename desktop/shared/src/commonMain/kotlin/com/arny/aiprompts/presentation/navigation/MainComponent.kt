@@ -134,6 +134,7 @@ class DefaultMainComponent(
     }
     private var importFiles = emptyList<File>()
     private var pendingChatPrompt: String? = null
+    private var pendingNewPromptText: String? = null
     private var settingsReturnScreen = stateKeeper.consume("settings-return-tab", kotlinx.serialization.serializer<String>())
         ?.let { name -> MainScreen.entries.firstOrNull { it.name == name && it != MainScreen.SETTINGS }?.let(::allowedMainScreen) }
         ?: MainScreen.PROMPTS
@@ -217,7 +218,8 @@ class DefaultMainComponent(
                     promptId = config.promptId,
                     improvePromptUseCase = improvePromptUseCase,
                     onNavigateBack = { navigation.pop() },
-                    onSendToChat = { text -> sendTextToChat(text) }
+                    onSendToChat = { text -> sendTextToChat(text) },
+                    initialDraftText = pendingNewPromptText?.also { pendingNewPromptText = null }.orEmpty()
                 )
             )
 
@@ -229,7 +231,8 @@ class DefaultMainComponent(
                         componentContext = context,
                         llmInteractor = llmInteractor,
                         onBack = { navigation.pop() },
-                        initialPrompt = initialPrompt
+                        initialPrompt = initialPrompt,
+                        onSaveAsPrompt = { text -> createPromptFromChat(text) }
                     )
                 )
             }
@@ -301,6 +304,12 @@ class DefaultMainComponent(
     @OptIn(DelicateDecomposeApi::class)
     override fun navigateToChat() {
         _state.value = _state.value.copy(currentScreen = MainScreen.CHAT)
+    }
+
+    /** Saves a clean assistant answer into a fresh prompt editor. */
+    private fun createPromptFromChat(text: String) {
+        pendingNewPromptText = text
+        navigateToPromptDetails(java.util.UUID.randomUUID().toString())
     }
 
     /** Puts ready prompt text into the chat composer (never sends automatically) and opens Chat. */

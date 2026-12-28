@@ -30,6 +30,7 @@ import com.arny.aipromptmaster.ui.navigation.ChatHistoryKey
 import com.arny.aipromptmaster.ui.navigation.LocalTopBarManager
 import com.arny.aipromptmaster.ui.navigation.ModelsKey
 import com.arny.aipromptmaster.ui.navigation.PromptDetailKey
+import com.arny.aipromptmaster.ui.navigation.PromptDraftRelay
 import com.arny.aipromptmaster.ui.navigation.PromptEditKey
 import com.arny.aipromptmaster.ui.navigation.PromptsKey
 import com.arny.aipromptmaster.ui.navigation.SettingsKey
@@ -110,6 +111,11 @@ val entryProvider = rememberAppEntryProvider(
                 com.arny.aipromptmaster.ui.screens.chat.ChatDraftRelay.offer(text)
                 backStackManager.switchTab(ChatHistoryKey)
                 backStackManager.navigateTo(ChatDetailKey(null))
+            },
+            onSaveAsPrompt = { text ->
+                PromptDraftRelay.offer(text)
+                backStackManager.switchTab(PromptsKey())
+                backStackManager.navigateTo(PromptEditKey(null))
             }
         )
         val title by topBarManager.title
