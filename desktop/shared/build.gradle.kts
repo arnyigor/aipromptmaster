@@ -121,6 +121,13 @@ dependencies {
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     systemProperty("expected.desktopBuildType", desktopBuildType)
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+    }
     // Lets the crash regression launch a genuine second JVM without Gradle worker internals.
     doFirst {
         val classpathFile = File(temporaryDir, "fork-classpath.txt")
