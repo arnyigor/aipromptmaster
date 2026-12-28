@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +64,8 @@ fun PromptVariablesPanel(
     focusKey: String?,
     onFocusHandled: () -> Unit,
     modifier: Modifier = Modifier,
-    wideLayout: Boolean = false
+    wideLayout: Boolean = false,
+    onTextFocusChanged: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     val declared = analysis.variables.filter { it.binding == VariableBinding.DECLARED_IN_TEXT }
     val undeclared = analysis.variables.filter { it.binding == VariableBinding.DETECTED_UNDECLARED }
@@ -109,7 +111,8 @@ fun PromptVariablesPanel(
                                     value = values[variable.key].orEmpty(),
                                     onValueChange = { onValueChange(variable.key, it) },
                                     focusRequested = focusKey == variable.key,
-                                    onFocusHandled = onFocusHandled
+                                    onFocusHandled = onFocusHandled,
+                                    onTextFocusChanged = { onTextFocusChanged(variable.key, it) }
                                 )
                             }
                         }
@@ -149,7 +152,8 @@ fun PromptVariablesPanel(
                                     value = values[variable.key].orEmpty(),
                                     onValueChange = { onValueChange(variable.key, it) },
                                     focusRequested = focusKey == variable.key,
-                                    onFocusHandled = onFocusHandled
+                                    onFocusHandled = onFocusHandled,
+                                    onTextFocusChanged = { onTextFocusChanged(variable.key, it) }
                                 )
                             }
                         }
@@ -216,7 +220,8 @@ private fun PromptVariableField(
     value: String,
     onValueChange: (String) -> Unit,
     focusRequested: Boolean,
-    onFocusHandled: () -> Unit
+    onFocusHandled: () -> Unit,
+    onTextFocusChanged: (Boolean) -> Unit
 ) {
     val focusRequester = remember(variable.key) { FocusRequester() }
     LaunchedEffect(focusRequested) {
@@ -234,6 +239,7 @@ private fun PromptVariableField(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+                .onFocusChanged { onTextFocusChanged(it.isFocused) }
         )
 
         VariableKind.LIST -> if (variable.examples.isNotEmpty()) {
@@ -269,10 +275,10 @@ private fun PromptVariableField(
                 }
             }
         } else {
-            PromptStringField(variable, value, onValueChange, focusRequester)
+            PromptStringField(variable, value, onValueChange, focusRequester, onTextFocusChanged)
         }
 
-        VariableKind.STRING -> PromptStringField(variable, value, onValueChange, focusRequester)
+        VariableKind.STRING -> PromptStringField(variable, value, onValueChange, focusRequester, onTextFocusChanged)
     }
 }
 
@@ -282,7 +288,8 @@ private fun PromptStringField(
     variable: ResolvedVariable,
     value: String,
     onValueChange: (String) -> Unit,
-    focusRequester: FocusRequester
+    focusRequester: FocusRequester,
+    onTextFocusChanged: (Boolean) -> Unit
 ) {
     val multiline = isMultilineKey(variable.key)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -295,6 +302,7 @@ private fun PromptStringField(
             minLines = if (multiline) 2 else 1,
             maxLines = if (multiline) 4 else 1,
             modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+                .onFocusChanged { onTextFocusChanged(it.isFocused) }
         )
         if (variable.examples.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

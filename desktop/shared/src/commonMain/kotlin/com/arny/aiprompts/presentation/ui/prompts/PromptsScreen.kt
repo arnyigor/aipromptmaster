@@ -5,15 +5,37 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.arny.aiprompts.domain.model.Prompt
 import com.arny.aiprompts.domain.strings.asString
 import com.arny.aiprompts.presentation.screens.PromptListComponent
+import com.arny.promptcontract.PromptTemplateEngine
+import com.arny.promptcontract.RenderedTemplate
 import com.arny.sharedui.*
+import kotlinx.coroutines.launch
 
 /** Desktop state/action adapter; the actual browser content is shared with Android. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PromptsScreen(component: PromptListComponent) {
+fun PromptsScreen(
+    component: PromptListComponent,
+    searchShortcutHint: String? = null,
+    onOpenChatWithText: ((String) -> Unit)? = null,
+) {
     val state by component.state.collectAsState()
+    val clipboard = LocalClipboardManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    fun quickRender(prompt: Prompt): RenderedTemplate {
+        val content = prompt.content?.ru?.takeIf { it.isNotBlank() }
+            ?: prompt.content?.en.orEmpty()
+        return PromptTemplateEngine.render(
+            content = content,
+            definitions = prompt.wireDocument?.variables.orEmpty(),
+            values = prompt.variables
+        )
+    }
     val cards = remember(state.currentPrompts, state.selectedPromptId) {
         state.currentPrompts.map {
             PromptCardUi(
@@ -36,6 +58,23 @@ fun PromptsScreen(component: PromptListComponent) {
         onOpen = component::onPromptClicked, onFavorite = component::onFavoriteClicked,
         onCreate = component::onAddPromptClicked,
         onFavoritesOnly = { component.onFavoritesToggleChanged(!state.isFavoritesOnly) },
+        searchShortcutHint = searchShortcutHint,
+        onQuickCopy = { card ->
+            state.allPrompts.firstOrNull { it.id == card.id }?.let { prompt ->
+                val rendered = quickRender(prompt)
+                clipboard.setText(AnnotatedString(rendered.text))
+                scope.launch { snackbarHostState.showSnackbar(promptCopyConfirmation(rendered.missingKeys)) }
+            }
+        },
+        onQuickSendToChat = onOpenChatWithText?.let { send ->
+            { card ->
+                state.allPrompts.firstOrNull { it.id == card.id }?.let { prompt ->
+                    send(quickRender(prompt).text)
+                }
+            }
+        },
+        onQuickToggleFavorite = { card -> component.onFavoriteClicked(card.id) },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         onSort = { title ->
             if (title == "Изменить направление") component.onSortDirectionToggle()
             else state.availableSortOrders.firstOrNull { it.title == title }?.let(component::onSortOrderChanged)

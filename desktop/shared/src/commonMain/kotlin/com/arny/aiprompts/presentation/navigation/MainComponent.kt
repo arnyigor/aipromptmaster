@@ -2,6 +2,7 @@ package com.arny.aiprompts.presentation.navigation
 
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.DelicateDecomposeApi
+import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.decompose.router.stack.ChildStack
 import com.arkivanov.decompose.router.stack.StackNavigation
 import com.arkivanov.decompose.router.stack.childStack
@@ -14,6 +15,7 @@ import com.arny.aiprompts.getPlatform
 import com.arny.aiprompts.data.remote.GitHubSyncService
 import com.arny.aiprompts.data.repositories.ISettingsRepository
 import com.arny.aiprompts.domain.analysis.IAnalyzerPipeline
+import com.arny.aiprompts.domain.model.Prompt
 import com.arny.aiprompts.domain.interfaces.IWebScraper
 import com.arny.aiprompts.domain.interfaces.IPromptsRepository
 import com.arny.aiprompts.domain.files.FileMetadataReader
@@ -54,10 +56,12 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.io.File
 
 interface MainComponent {
     val state: StateFlow<MainState>
+    val prompts: StateFlow<List<Prompt>>
     val childStack: Value<ChildStack<*, Child>>
     fun stackFor(screen: MainScreen): Value<ChildStack<*, Child>> = childStack
 
@@ -79,6 +83,7 @@ interface MainComponent {
     fun navigateToPrompts()
     fun navigateToPromptDetails(promptId: String)
     fun navigateToChat()
+    fun sendTextToChat(text: String)
     fun navigateToImport(files: List<File> = emptyList())
     fun navigateToSettings()
     fun toggleSidebar()
@@ -117,6 +122,10 @@ class DefaultMainComponent(
     private val improvePromptUseCase: com.arny.aiprompts.domain.usecase.ImprovePromptUseCase,
     private val providerProbe: com.arny.promptcontract.ProviderProbe,
 ) : MainComponent, ComponentContext by componentContext {
+
+    private val scope = componentContext.coroutineScope()
+    private val _prompts = MutableStateFlow<List<Prompt>>(emptyList())
+    override val prompts: StateFlow<List<Prompt>> = _prompts.asStateFlow()
 
     private val tabNavigations = MainScreen.entries.associateWith { StackNavigation<MainConfig>() }
     private val navigation: StackNavigation<MainConfig> get() {
@@ -162,6 +171,9 @@ class DefaultMainComponent(
     init {
         stateKeeper.register("selected-tab", kotlinx.serialization.serializer<String>()) { _state.value.currentScreen.name }
         stateKeeper.register("settings-return-tab", kotlinx.serialization.serializer<String>()) { settingsReturnScreen.name }
+        scope.launch {
+            promptsRepository.getAllPrompts().collect { _prompts.value = it }
+        }
     }
 
     @OptIn(DelicateDecomposeApi::class)
@@ -205,7 +217,7 @@ class DefaultMainComponent(
                     promptId = config.promptId,
                     improvePromptUseCase = improvePromptUseCase,
                     onNavigateBack = { navigation.pop() },
-                    onSendToChat = { text -> sendPromptToChat(text) }
+                    onSendToChat = { text -> sendTextToChat(text) }
                 )
             )
 
@@ -279,7 +291,11 @@ class DefaultMainComponent(
 
     @OptIn(DelicateDecomposeApi::class)
     override fun navigateToPromptDetails(promptId: String) {
-        navigation.push(MainConfig.PromptDetails(promptId))
+        if (_state.value.currentScreen != MainScreen.PROMPTS) {
+            _state.value = _state.value.copy(currentScreen = MainScreen.PROMPTS)
+        }
+        stackForScreen(MainScreen.PROMPTS)
+        tabNavigations.getValue(MainScreen.PROMPTS).push(MainConfig.PromptDetails(promptId))
     }
 
     @OptIn(DelicateDecomposeApi::class)
@@ -288,7 +304,7 @@ class DefaultMainComponent(
     }
 
     /** Puts ready prompt text into the chat composer (never sends automatically) and opens Chat. */
-    private fun sendPromptToChat(text: String) {
+    override fun sendTextToChat(text: String) {
         val existingChat = (tabStacks[MainScreen.CHAT]?.value?.active?.instance as? Child.Chat)?.component
         if (existingChat != null) {
             existingChat.onPromptChanged(text)

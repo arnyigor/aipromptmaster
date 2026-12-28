@@ -70,9 +70,14 @@ class SettingsPagerNavigationTest {
             var frame = 0L
             for (destination in listOf(0, 4, 1, 4, 0)) {
                 selected.value = destination
-                repeat(5) { scene.render(frame++ * 100_000_000L).close() }
+                var attempts = 0
+                while (pager.currentPage != destination && attempts < 120) {
+                    scene.render(frame++ * 16_000_000L).close()
+                    attempts++
+                }
+                repeat(2) { scene.render(frame++ * 16_000_000L).close() }
                 assertEquals(destination, selected.value)
-                assertEquals(destination, pager.currentPage)
+                assertEquals(destination, pager.currentPage, "pager did not reach $destination within $attempts frames")
             }
             assertEquals(emptyList(), swipeSelections)
         } finally { scene.close() }

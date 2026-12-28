@@ -2,6 +2,7 @@
 
 package com.arny.aiprompts.presentation.ui.detail
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,10 +54,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipboardManager
@@ -67,6 +80,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.arny.aiprompts.presentation.screens.PromptDetailComponent
 import com.arny.aiprompts.presentation.screens.PromptDetailEvent
+import com.arny.promptcontract.RenderedTemplate
+import com.arny.sharedui.DesktopShortcut
+import com.arny.sharedui.DesktopShortcutContext
+import com.arny.sharedui.isPrimaryModifier
+import com.arny.sharedui.resolveDesktopShortcut
+import com.arny.sharedui.toDesktopShortcutKey
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
@@ -107,12 +126,62 @@ val state by component.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val prompt = if (state.isEditing) state.draftPrompt else state.prompt
+    var latestRendered by remember { mutableStateOf<RenderedTemplate?>(null) }
+    var textInputFocused by remember { mutableStateOf(false) }
+    val detailFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { detailFocusRequester.requestFocus() }
     if (state.improvement.visible) PromptImprovementDialog(state.improvement) { component.onEvent(PromptDetailEvent.Improvement(it)) }
     if (state.showDeleteDialog) ConfirmDeleteDialog(
         show = true,
         onConfirm = { component.onEvent(PromptDetailEvent.ConfirmDelete) },
         onDismiss = { component.onEvent(PromptDetailEvent.HideDeleteDialog) },
     )
+    Box(
+        Modifier.fillMaxSize()
+            .focusRequester(detailFocusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val shortcut = resolveDesktopShortcut(
+                    key = event.key.toDesktopShortcutKey(),
+                    primary = isPrimaryModifier(event.isCtrlPressed, event.isMetaPressed),
+                    shift = event.isShiftPressed,
+                    context = DesktopShortcutContext(
+                        paletteOpen = false,
+                        promptDetailActive = true,
+                        textInputFocused = textInputFocused,
+                        promptEditing = state.isEditing,
+                        improveAvailable = true
+                    )
+                ) ?: return@onPreviewKeyEvent false
+                when (shortcut) {
+                    DesktopShortcut.PROMPT_COPY_READY -> {
+                        val rendered = latestRendered ?: return@onPreviewKeyEvent false
+                        clipboard.setText(AnnotatedString(rendered.text))
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                com.arny.sharedui.promptCopyConfirmation(rendered.missingKeys)
+                            )
+                        }
+                        true
+                    }
+                    DesktopShortcut.PROMPT_SEND_TO_CHAT -> {
+                        val rendered = latestRendered ?: return@onPreviewKeyEvent false
+                        component.onEvent(PromptDetailEvent.SendToChat(rendered.text))
+                        true
+                    }
+                    DesktopShortcut.PROMPT_IMPROVE -> {
+                        component.onEvent(PromptDetailEvent.OpenImprovement)
+                        true
+                    }
+                    DesktopShortcut.PROMPT_TOGGLE_FAVORITE -> {
+                        component.onEvent(PromptDetailEvent.FavoriteClicked)
+                        true
+                    }
+                    else -> false
+                }
+            }
+    ) {
     Scaffold(
         topBar = { TopAppBar(title = { Text(if (state.isEditing) "Редактирование промпта" else "Промпт") },
             navigationIcon = { IconButton(onClick = { component.onEvent(PromptDetailEvent.BackClicked) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") } },
@@ -151,6 +220,8 @@ val state by component.state.collectAsState()
                     scope.launch { snackbarHostState.showSnackbar(com.arny.sharedui.promptCopyConfirmation(missingKeys)) }
                 },
                 onSendToChat = { text -> component.onEvent(PromptDetailEvent.SendToChat(text)) },
+                onRenderedStateChanged = { latestRendered = it },
+                onTextInputFocusedChanged = { textInputFocused = it },
                 modifier = modifier,
                 renderMarkdown = { MarkdownDisplay(it) },
                 header = {
@@ -176,6 +247,7 @@ val state by component.state.collectAsState()
                 },
             )
         }
+    }
     }
 }
 

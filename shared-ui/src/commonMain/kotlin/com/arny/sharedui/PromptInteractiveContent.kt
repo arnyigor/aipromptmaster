@@ -32,7 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
 import com.arny.promptcontract.PromptTemplateEngine
+import com.arny.promptcontract.RenderedTemplate
 import com.arny.promptcontract.TemplateAnalysis
 import com.arny.promptcontract.VariableBinding
 import com.arny.promptcontract.VariableJson
@@ -106,6 +109,8 @@ fun PromptInteractiveContent(
     onCopy: (String, List<String>) -> Unit,
     onSendToChat: ((String) -> Unit)? = null,
     onImprove: ((String) -> Unit)? = null,
+    onRenderedStateChanged: ((RenderedTemplate) -> Unit)? = null,
+    onTextInputFocusedChanged: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
     renderMarkdown: @Composable (String) -> Unit = { SelectionContainer { Text(it) } },
     header: @Composable ColumnScope.() -> Unit = {},
@@ -144,6 +149,12 @@ fun PromptInteractiveContent(
         mutableStateOf(PromptViewMode.READY)
     }
     var focusKey by remember { mutableStateOf<String?>(null) }
+    val focusedTextFields = remember { mutableStateMapOf<String, Boolean>() }
+    val anyTextFocused = focusedTextFields.values.any { it }
+
+    LaunchedEffect(promptId, activeLanguage) { focusedTextFields.clear() }
+    LaunchedEffect(anyTextFocused) { onTextInputFocusedChanged?.invoke(anyTextFocused) }
+    LaunchedEffect(rendered) { onRenderedStateChanged?.invoke(rendered) }
 
     val effectiveMode = if (analysis.hasInTextVariables && previewMode == PromptViewMode.TEMPLATE) {
         PromptViewMode.TEMPLATE
@@ -212,7 +223,10 @@ fun PromptInteractiveContent(
                             resetEnabled = resetEnabled,
                             focusKey = focusKey,
                             onFocusHandled = { focusKey = null },
-                            wideLayout = wideLayout
+                            wideLayout = wideLayout,
+                            onTextFocusChanged = { key, focused ->
+                                if (focused) focusedTextFields[key] = true else focusedTextFields.remove(key)
+                            }
                         )
                         PromptTemplatePreview(
                             analysis = analysis,
