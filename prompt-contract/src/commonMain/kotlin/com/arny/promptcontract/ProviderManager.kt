@@ -103,7 +103,7 @@ class ProviderManager(private val store: ProviderStore, private val probe: Provi
                     it.copy(
                         models = models,
                         latencyMs = latency,
-                        message = "Подключено · ${models.size} моделей · $latency мс",
+                        message = "Подключено · ${formatModelsCountRu(models.size)} · $latency мс",
                     )
                 }
             } catch (cancelled: CancellationException) { throw cancelled }

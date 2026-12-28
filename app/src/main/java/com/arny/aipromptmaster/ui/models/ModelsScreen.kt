@@ -75,6 +75,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.verticalScroll
@@ -109,6 +110,10 @@ fun ModelsScreen(
     val providerState by providersViewModel.manager.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val currentProviderId = rememberUpdatedState(providerState.config.activeId)
+    LaunchedEffect(providerState.config.activeId) {
+        snackbarHostState.currentSnackbarData?.dismiss()
+    }
     var selectedTab by rememberSaveable { mutableStateOf("auto") }
     val activeTab = if (selectedTab == "auto") {
         if (state.models.isEmpty()) "providers" else "models"
@@ -125,10 +130,12 @@ fun ModelsScreen(
                 }
 
                 is ModelsEffect.ShowMessage -> {
-                    snackbarHostState.showSnackbar(
-                        effect.message.asString(context = context),
-                        withDismissAction = true
-                    )
+                    if (effect.providerId == null || effect.providerId == currentProviderId.value) {
+                        snackbarHostState.showSnackbar(
+                            effect.message.asString(context = context),
+                            withDismissAction = true
+                        )
+                    }
                 }
 
                 is ModelsEffect.AvailabilityCheckComplete -> {
@@ -439,10 +446,22 @@ fun ModelItem(
                 }
             }
             if (model.rating != null && model.rating > 0) RatingBadge(model.rating)
-            Text("Контекст: ${model.contextLength} токенов", style = MaterialTheme.typography.bodySmall)
+            val isLocal = com.arny.sharedui.isLocalProvider(model.providerName, model.providerId)
+            com.arny.promptcontract.ModelPresentation.contextLine(model.contextLength)?.let { line ->
+                Text(line, style = MaterialTheme.typography.bodySmall)
+            }
             model.availabilityResponseTimeMs?.let { Text("Отклик: ${it} мс", style = MaterialTheme.typography.bodySmall) }
-            Text("Вход: ${model.pricingPrompt} / выход: ${model.pricingCompletion} за 1M",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.arny.promptcontract.ModelPresentation.priceLine(
+                isLocal = isLocal,
+                pricingPrompt = model.pricingPrompt,
+                pricingCompletion = model.pricingCompletion,
+            )?.let { line ->
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (model.inputModalities.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     model.inputModalities.forEach { ChipWithIcon(it) }

@@ -221,6 +221,7 @@ private fun DraftEditor(
     )
 
     if (isLocal) {
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = host,

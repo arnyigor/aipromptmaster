@@ -18,7 +18,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,11 +42,13 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Delete
@@ -93,9 +97,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -110,6 +116,7 @@ import com.arny.aipromptmaster.domain.models.Prompt
 import com.arny.aipromptmaster.domain.models.errors.DomainError
 import com.arny.aipromptmaster.ui.models.TypingIndicator
 import com.arny.promptcontract.PromptTemplateEngine
+import com.arny.sharedui.CodeFenceUi
 import com.arny.sharedui.CommandPaletteItem
 import com.arny.sharedui.ComposerContextUsage
 import com.arny.sharedui.PromptTemplateInsertDialog
@@ -118,11 +125,14 @@ import com.arny.sharedui.cleanAssistantContent
 import com.arny.sharedui.estimateConversationTokens
 import com.arny.sharedui.formatAnswerWithReasoning
 import com.arny.sharedui.insertTemplateAtSlash
+import com.arny.sharedui.parseFencedCode
 import com.arny.aipromptmaster.ui.navigation.LocalTopBarManager
 import com.arny.aipromptmaster.ui.theme.AIPromptMasterComposeTheme
 import com.arny.aipromptmaster.ui.theme.MarkdownColorPalette
 import com.arny.aipromptmaster.ui.utils.asString
 import com.arny.aipromptmaster.ui.utils.truncateWithEllipsis
+import com.mikepenz.markdown.compose.components.MarkdownComponentModel
+import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.DefaultMarkdownColors
@@ -969,7 +979,8 @@ fun MessageBubble(
                             content = content,
                             isUser = isUser,
                             isSystem = isSystem,
-                            isStreaming = isStreaming && isLast
+                            isStreaming = isStreaming && isLast,
+                            onCopyCode = onCopy,
                         )
                     }
 
@@ -1027,9 +1038,11 @@ private fun MessageContent(
     content: String,
     isUser: Boolean,
     isSystem: Boolean,
-    isStreaming: Boolean
+    isStreaming: Boolean,
+    onCopyCode: (String) -> Unit = {},
 ) {
     val markdownColors = markdownColorsContent(isUser)
+    val markdownComponents = chatMarkdownComponents(isUser, onCopyCode)
 
     SelectionContainer {
         Box(modifier = Modifier.wrapContentWidth()) {
@@ -1056,6 +1069,7 @@ private fun MessageContent(
                             content = content,
                             colors = markdownColors,
                             typography = com.arny.aipromptmaster.ui.theme.compactMarkdownTypography(),
+                            components = markdownComponents,
                             modifier = Modifier.wrapContentWidth()
                         )
                     }
@@ -1067,6 +1081,93 @@ private fun MessageContent(
                     modifier = Modifier.align(if (isUser) Alignment.BottomEnd else Alignment.BottomStart)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun chatMarkdownComponents(isUser: Boolean, onCopyCode: (String) -> Unit) =
+    markdownComponents(
+        codeFence = { model ->
+            CodeFenceBlock(model = model, isUser = isUser, onCopyCode = onCopyCode)
+        }
+    )
+
+@Composable
+private fun CodeFenceBlock(
+    model: MarkdownComponentModel,
+    isUser: Boolean,
+    onCopyCode: (String) -> Unit,
+) {
+    val raw = remember(model.content, model.node) {
+        runCatching { model.content.substring(model.node.startOffset, model.node.endOffset) }
+            .getOrDefault(model.content)
+    }
+    val fence = remember(raw) {
+        parseFencedCode(raw) ?: CodeFenceUi(language = "Код", code = raw.trim())
+    }
+    var copied by remember(fence.code) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
+        }
+    }
+    val background = if (isUser) {
+        MarkdownColorPalette.CodeBackgroundInvert
+    } else {
+        MarkdownColorPalette.CodeBackground
+    }
+    val textColor = if (isUser) MarkdownColorPalette.CodeUserText else MarkdownColorPalette.CodeText
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(background)
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                .padding(start = 10.dp, end = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = fence.language,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            IconButton(
+                onClick = {
+                    onCopyCode(fence.code)
+                    copied = true
+                },
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = if (copied) Icons.Default.Check else Icons.Outlined.ContentCopy,
+                    contentDescription = if (copied) "Код скопирован" else "Копировать код",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Text(
+                text = fence.code,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = textColor,
+                softWrap = false,
+            )
         }
     }
 }

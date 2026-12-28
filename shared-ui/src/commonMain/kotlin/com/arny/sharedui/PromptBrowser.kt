@@ -325,14 +325,16 @@ private fun CategorySelectorSheet(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             CategorySheetItem(
-                label = "Все категории ($totalCount)",
+                label = "Все категории",
+                count = totalCount,
                 selected = selectedCategory == null,
                 onClick = { onSelect(null) },
             )
         }
         items(categories, key = { "sheet-category:$it" }) { category ->
             CategorySheetItem(
-                label = "${CatalogCategories.displayName(category)} · ${categoryCounts[category] ?: 0}",
+                label = CatalogCategories.displayName(category),
+                count = categoryCounts[category] ?: 0,
                 selected = selectedCategory == category,
                 onClick = { onSelect(category) },
             )
@@ -341,34 +343,38 @@ private fun CategorySelectorSheet(
 }
 
 @Composable
-private fun CategorySheetItem(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun CategorySheetItem(label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
     val shape = MaterialTheme.shapes.medium
+    val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     Surface(
         modifier = Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick),
         shape = shape,
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = label,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
+                color = contentColor,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (selected) {
-                Icon(
-                    Icons.Default.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = count.toString(),
+                maxLines = 1,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
         }
     }
 }

@@ -34,7 +34,11 @@ import timber.log.Timber
 
 sealed interface ModelsEffect {
     data class FavoriteToggled(val id: String, val added: Boolean) : ModelsEffect
-    data class ShowMessage(val message: StringHolder, val isError: Boolean) : ModelsEffect
+    data class ShowMessage(
+        val message: StringHolder,
+        val isError: Boolean,
+        val providerId: String? = null,
+    ) : ModelsEffect
     data class AvailabilityCheckComplete(
         val availableCount: Int,
         val totalCount: Int,
@@ -239,13 +243,15 @@ class ModelsViewModel(
 
     private fun refreshModels() {
         viewModelScope.launch {
+            val providerId = runCatching { settingsRepository.loadProviders().activeId }.getOrNull()
             try {
                 val result = repository.refreshModels()
                 result.onFailure { e ->
                     _effects.emit(
                         ModelsEffect.ShowMessage(
                             StringHolder.Text(e.message ?: "Не удалось загрузить модели"),
-                            isError = true
+                            isError = true,
+                            providerId = providerId,
                         )
                     )
                 }
@@ -253,7 +259,8 @@ class ModelsViewModel(
                 _effects.emit(
                     ModelsEffect.ShowMessage(
                         StringHolder.Text(e.localizedMessage ?: "Не удалось загрузить модели"),
-                        isError = true
+                        isError = true,
+                        providerId = providerId,
                     )
                 )
             }

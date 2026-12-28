@@ -10,6 +10,20 @@ import kotlin.test.assertTrue
 
 class ProviderSetupTest {
     @Test
+    fun formatsModelCountsWithRussianPlurals() {
+        assertEquals("0 моделей", formatModelsCountRu(0))
+        assertEquals("1 модель", formatModelsCountRu(1))
+        assertEquals("2 модели", formatModelsCountRu(2))
+        assertEquals("4 модели", formatModelsCountRu(4))
+        assertEquals("5 моделей", formatModelsCountRu(5))
+        assertEquals("11 моделей", formatModelsCountRu(11))
+        assertEquals("12 моделей", formatModelsCountRu(12))
+        assertEquals("14 моделей", formatModelsCountRu(14))
+        assertEquals("21 модель", formatModelsCountRu(21))
+        assertEquals("22 модели", formatModelsCountRu(22))
+        assertEquals("25 моделей", formatModelsCountRu(25))
+    }
+    @Test
     fun normalizesLocalHostPortAndPastedEndpoint() {
         assertEquals("http://192.168.0.1:11434/v1", LocalEndpointNormalizer.normalize("192.168.0.1:11434"))
         assertEquals("http://192.168.0.1:11434/v1", LocalEndpointNormalizer.normalize("192.168.0.1", "11434"))

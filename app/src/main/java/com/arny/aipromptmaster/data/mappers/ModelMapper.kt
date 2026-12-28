@@ -27,6 +27,9 @@ private fun String.toBigDecimalOrNull(): BigDecimal? =
         null
     }
 
+private fun String.toDisplayPriceOrUnknown(): String =
+    toBigDecimalOrNull()?.formatPricePerMillion() ?: trim().ifEmpty { "unknown" }
+
 // формат "X / 1M" (или "Free", «N/A»)
 // Вынесено в отдельное расширение - так удобно использовать из любой части кода
 private fun BigDecimal?.formatPricePerMillion(): String = when {
@@ -106,8 +109,8 @@ fun ModelEntity.toDomain(): LlmModel = with(this) {
         description = description,
         created = lastUpdated,
         contextLength = contextLength.displayContextSize(),
-        pricingPrompt = pricingPrompt.toBigDecimal().formatPricePerMillion(),
-        pricingCompletion = pricingCompletion.toBigDecimal().formatPricePerMillion(),
+        pricingPrompt = pricingPrompt.toDisplayPriceOrUnknown(),
+        pricingCompletion = pricingCompletion.toDisplayPriceOrUnknown(),
         pricingImage = pricingImage?.toBigDecimalOrNull()?.formatPricePerMillion(),
         inputModalities = getList(inputModalities),
         outputModalities = getList(outputModalities),

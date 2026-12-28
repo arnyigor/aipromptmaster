@@ -158,8 +158,8 @@ class ChatViewModel(
                 ) { onExportChatClicked() },
                 AppBarAction(
                     Icons.Default.ImportExport,
-                    showIcon = true,
-                    contentDescription = "Export"
+                    showIcon = false,
+                    contentDescription = "Экспортировать чат в файл"
                 ) { exportChat() },
                 AppBarAction(
                     Icons.Default.Clear,

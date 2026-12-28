@@ -103,6 +103,20 @@ object LocalEndpointNormalizer {
     }
 }
 
+/** Russian pluralization for model count messages. */
+fun formatModelsCountRu(count: Int): String {
+    val abs = kotlin.math.abs(count)
+    val mod100 = abs % 100
+    val mod10 = abs % 10
+    val word = when {
+        mod100 in 11..14 -> "моделей"
+        mod10 == 1 -> "модель"
+        mod10 in 2..4 -> "модели"
+        else -> "моделей"
+    }
+    return "$count $word"
+}
+
 /** Human-readable diagnostics without echoing exception strings, URLs, or credentials. */
 object ProviderDiagnostics {
     fun messageFor(error: Throwable?, profile: ProviderProfile? = null): String {
