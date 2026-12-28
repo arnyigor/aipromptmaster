@@ -97,6 +97,7 @@ import com.arny.aiprompts.data.parser.PostStructureParser
 import com.arny.aiprompts.domain.model.FileAttachment
 import com.arny.aiprompts.domain.model.FileType
 import com.arny.aiprompts.domain.model.RawPostData
+import com.arny.promptcontract.CatalogCategories
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
@@ -842,7 +843,7 @@ private fun CategoryDropdown(
         modifier = modifier
     ) {
         OutlinedTextField(
-            value = selectedCategory,
+            value = CatalogCategories.displayName(selectedCategory),
             onValueChange = {},
             readOnly = true,
             label = { Text("Категория") },
@@ -858,7 +859,7 @@ private fun CategoryDropdown(
         ) {
             availableCategories.forEach { category ->
                 DropdownMenuItem(
-                    text = { Text(category) },
+                    text = { Text(CatalogCategories.displayName(category)) },
                     onClick = {
                         onCategorySelected(category)
                         expanded = false

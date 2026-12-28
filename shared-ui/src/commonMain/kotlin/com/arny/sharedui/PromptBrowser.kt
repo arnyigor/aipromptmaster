@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.arny.promptcontract.CatalogCategories
 
 data class PromptCardUi(
     val id: String,
@@ -34,6 +35,7 @@ data class PromptCardUi(
     val hasVariables: Boolean = false,
     val isBilingual: Boolean = false,
     val isLocalOrModified: Boolean = false,
+    val category: String = "",
 )
 
 data class PromptBrowserUi(
@@ -193,11 +195,21 @@ private fun PromptBrowserFilters(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.categories.isNotEmpty()) item("category") {
                 Box {
-                    AssistChip(onClick = { categoryOpen = true }, label = { Text(state.category ?: "Все категории", maxLines = 1) },
+                    AssistChip(onClick = { categoryOpen = true }, label = {
+                        Text(
+                            state.category?.let(CatalogCategories::displayName) ?: "Все категории",
+                            maxLines = 1
+                        )
+                    },
                         trailingIcon = { Icon(Icons.Default.ExpandMore, null) })
                     DropdownMenu(categoryOpen, { categoryOpen = false }) {
                         DropdownMenuItem(text = { Text("Все категории") }, onClick = { categoryOpen = false; onCategory(null) })
-                        state.categories.forEach { category -> DropdownMenuItem(text = { Text(category) }, onClick = { categoryOpen = false; onCategory(category) }) }
+                        state.categories.forEach { category ->
+                            DropdownMenuItem(
+                                text = { Text(CatalogCategories.displayName(category)) },
+                                onClick = { categoryOpen = false; onCategory(category) }
+                            )
+                        }
                     }
                 }
             }
@@ -247,6 +259,18 @@ fun PromptCardContent(prompt: PromptCardUi, onOpen: () -> Unit, onFavorite: () -
                     if (prompt.description.isNotBlank()) Text(prompt.description, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (prompt.category.isNotBlank()) {
+                            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.extraSmall) {
+                                Text(
+                                    CatalogCategories.displayName(prompt.category),
+                                    Modifier.widthIn(max = 140.dp).padding(horizontal = 6.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                         prompt.tags.take(2).forEach { tag ->
                             Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.extraSmall) {
                                 Text(tag, Modifier.widthIn(max = 100.dp).padding(horizontal = 6.dp, vertical = 3.dp),

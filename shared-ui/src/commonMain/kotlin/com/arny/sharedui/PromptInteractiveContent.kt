@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import com.arny.promptcontract.PromptTemplateEngine
 import com.arny.promptcontract.RenderedTemplate
+import com.arny.promptcontract.CatalogCategories
 import com.arny.promptcontract.TemplateAnalysis
 import com.arny.promptcontract.VariableBinding
 import com.arny.promptcontract.VariableJson
@@ -255,7 +256,7 @@ private fun PromptCategoryAndTags(form: PromptFormUi) {
     if (form.category.isBlank() && form.tags.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (form.category.isNotBlank()) {
-            SuggestionChip(onClick = {}, enabled = false, label = { Text(form.category) })
+            SuggestionChip(onClick = {}, enabled = false, label = { Text(CatalogCategories.displayName(form.category)) })
         }
         form.tags.forEach { tag ->
             SuggestionChip(onClick = {}, enabled = false, label = { Text(tag) })

@@ -97,4 +97,49 @@ class CatalogSyncDaoTest {
         assertEquals("v2", domain.title)
         assertEquals("r1", domain.id)
     }
+
+    @Test fun categoryChangeUpdatesSameIdAndPreservesUserData() = runBlocking {
+        val favourite = remote("r1").copy(
+            category = "general", isFavorite = true, notes = "fav note", variablesJson = "vars"
+        )
+        val editedBeforeSync = remote("r2").copy(
+            category = "general", isLocal = true, title = "My local edit",
+            contentRu = "edited", variablesJson = "local-vars", isFavorite = true, notes = "local note"
+        )
+        val personal = local("personal", favorite = true, notes = "private").copy(
+            category = "general", variablesJson = "personal-vars"
+        )
+        dao.syncPrompts(listOf(favourite, remote("r2").copy(category = "general")), emptyList())
+        dao.insertPrompts(listOf(editedBeforeSync, personal))
+
+        dao.syncPrompts(
+            listOf(
+                remote("r1").copy(category = "cooking", variablesJson = "vars"),
+                remote("r2").copy(category = "history", variablesJson = "remote-vars"),
+            ),
+            emptyList()
+        )
+
+        val rows = dao.getAllPrompts().associateBy { it.id }
+        assertEquals(3, rows.size)
+        val updated = rows.getValue("r1")
+        assertEquals("cooking", updated.category)
+        assertEquals(true, updated.isFavorite)
+        assertEquals("fav note", updated.notes)
+        assertEquals("vars", updated.variablesJson)
+
+        val edited = rows.getValue("r2")
+        assertEquals(true, edited.isLocal)
+        assertEquals("My local edit", edited.title)
+        assertEquals("edited", edited.contentRu)
+        assertEquals("general", edited.category)
+        assertEquals("local-vars", edited.variablesJson)
+        assertEquals("local note", edited.notes)
+        assertEquals(true, edited.isFavorite)
+
+        val kept = rows.getValue("personal")
+        assertEquals(true, kept.isLocal)
+        assertEquals("personal-vars", kept.variablesJson)
+        assertEquals("private", kept.notes)
+    }
 }

@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.arny.promptcontract.CatalogCategories
 
 data class PromptFormUi(
     val title: String = "", val description: String = "", val category: String = "",
@@ -30,10 +31,26 @@ fun PromptEditorForm(
         Text("Основная информация", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(state.title, onTitle, label = { Text("Заголовок *") }, singleLine = true,
             isError = state.titleError != null, supportingText = state.titleError?.let { { Text(it) } }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(state.category, onCategory, label = { Text("Категория") }, singleLine = true,
-            isError = state.categoryError != null, supportingText = state.categoryError?.let { { Text(it) } }, modifier = Modifier.fillMaxWidth())
-        if (categories.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            categories.take(8).forEach { category -> SuggestionChip(onClick = { onCategory(category) }, label = { Text(category) }) }
+        val categoryOptions = (categories.ifEmpty { CatalogCategories.ALL } + state.category)
+            .filter { it.isNotBlank() }
+            .distinct()
+        OutlinedTextField(
+            value = CatalogCategories.displayName(state.category),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Категория") },
+            singleLine = true,
+            isError = state.categoryError != null,
+            supportingText = state.categoryError?.let { { Text(it) } },
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (categoryOptions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            categoryOptions.forEach { category ->
+                SuggestionChip(
+                    onClick = { onCategory(category) },
+                    label = { Text(CatalogCategories.displayName(category)) }
+                )
+            }
         }
         OutlinedTextField(state.description, onDescription, label = { Text("Описание") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
         var tagInput by remember { mutableStateOf("") }
@@ -84,7 +101,7 @@ fun PromptViewer(
         header()
         if (state.description.isNotBlank()) Text(state.description, style = MaterialTheme.typography.bodyLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state.category.isNotBlank()) SuggestionChip(onClick = {}, enabled = false, label = { Text(state.category) })
+            if (state.category.isNotBlank()) SuggestionChip(onClick = {}, enabled = false, label = { Text(CatalogCategories.displayName(state.category)) })
             state.tags.forEach { tag -> SuggestionChip(onClick = {}, enabled = false, label = { Text(tag) }) }
         }
         variants()

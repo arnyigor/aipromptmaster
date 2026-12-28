@@ -2,6 +2,7 @@ package com.arny.aiprompts.domain.usecase
 
 import com.arny.aiprompts.domain.model.*
 import com.arny.aiprompts.domain.usecase.PromptClassifier
+import com.arny.promptcontract.CatalogCategories
 import kotlin.time.ExperimentalTime
 
 /**
@@ -17,21 +18,7 @@ class AutoCategorizeUseCase {
         /**
          * Application categories (folder names in /prompts).
          */
-        val APP_CATEGORIES = listOf(
-            "business",
-            "common_tasks",
-            "creative",
-            "education",
-            "entertainment",
-            "environment",
-            "general",
-            "healthcare",
-            "legal",
-            "marketing",
-            "model_specific",
-            "science",
-            "technology"
-        )
+        val APP_CATEGORIES: List<String> = CatalogCategories.ALL
 
         /**
          * Mapping from classifier categories to application folder names.
@@ -127,6 +114,25 @@ class AutoCategorizeUseCase {
             "Tasks" to "common_tasks",
             "Utilities" to "common_tasks",
 
+            // Books / Cooking / Culture / History / Pets
+            "Книги" to "books",
+            "Литература" to "books",
+            "Books" to "books",
+            "Literature" to "books",
+            "Кулинария" to "cooking",
+            "Еда" to "cooking",
+            "Рецепты" to "cooking",
+            "Cooking" to "cooking",
+            "Food" to "cooking",
+            "Культура" to "culture",
+            "Culture" to "culture",
+            "История" to "history",
+            "History" to "history",
+            "Питомцы" to "pets",
+            "Домашние животные" to "pets",
+            "Pets" to "pets",
+            "Animals" to "pets",
+
             // Fallback
             "Undefined" to "general",
             "Unknown" to "general"
@@ -147,7 +153,12 @@ class AutoCategorizeUseCase {
         ReferencePrompt("2", "technology", "write code, programming, python, kotlin"),
         ReferencePrompt("3", "business", "marketing strategy, business plan, finance"),
         ReferencePrompt("4", "education", "learn, study, teaching, explanation"),
-        ReferencePrompt("5", "general", "help, assistant, task")
+        ReferencePrompt("5", "general", "help, assistant, task"),
+        ReferencePrompt("6", "cooking", "cook recipe ingredients dish kitchen food"),
+        ReferencePrompt("7", "pets", "pet cat dog care animal"),
+        ReferencePrompt("8", "books", "book read literature novel"),
+        ReferencePrompt("9", "history", "history war revolution empire"),
+        ReferencePrompt("10", "culture", "culture art religion philosophy")
     )
 
     /**
@@ -187,7 +198,7 @@ class AutoCategorizeUseCase {
         }
 
         val result = currentClassifier.classify(promptText)
-        val mappedCategory = CATEGORY_MAPPING[result.predictedCategory] ?: DEFAULT_CATEGORY
+        val mappedCategory = mapToAppCategory(result.predictedCategory)
         val isConfident = result.confidence >= CONFIDENCE_THRESHOLD
 
         return CategoryResult(

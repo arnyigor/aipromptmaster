@@ -1,5 +1,7 @@
 package com.arny.aiprompts.domain.analysis
 
+import com.arny.promptcontract.CatalogCategories
+
 /**
  * Maps 4pda forum categories to application categories and tags.
  * Provides category-to-tags mapping for prompt categorization.
@@ -10,21 +12,7 @@ object CategoryTagMapper {
      * Application categories (folder names in /prompts).
      * These are the valid categories that exist in the app.
      */
-    val APP_CATEGORIES = listOf(
-        "business",
-        "common_tasks",
-        "creative",
-        "education",
-        "entertainment",
-        "environment",
-        "general",
-        "healthcare",
-        "legal",
-        "marketing",
-        "model_specific",
-        "science",
-        "technology"
-    )
+    val APP_CATEGORIES: List<String> = CatalogCategories.ALL
 
     /**
      * Map of 4pda category names to application category names.
@@ -84,7 +72,24 @@ object CategoryTagMapper {
         "Модели" to "model_specific",
         "AI Models" to "model_specific",
         "Задачи" to "common_tasks",
-        "Утилиты" to "common_tasks"
+        "Утилиты" to "common_tasks",
+        "Книги" to "books",
+        "Литература" to "books",
+        "Books" to "books",
+        "Literature" to "books",
+        "Кулинария" to "cooking",
+        "Еда" to "cooking",
+        "Рецепты" to "cooking",
+        "Cooking" to "cooking",
+        "Food" to "cooking",
+        "Культура" to "culture",
+        "Culture" to "culture",
+        "История" to "history",
+        "History" to "history",
+        "Питомцы" to "pets",
+        "Домашние животные" to "pets",
+        "Pets" to "pets",
+        "Animals" to "pets"
     )
 
     /**
@@ -114,7 +119,17 @@ object CategoryTagMapper {
         ),
         "ЕЖЕНЕДЕЛЬНЫЕ ДАЙДЖЕСТЫ ПРОМПТОВ (ВЫХОДЯТ ПО ПОНЕДЕЛЬНИКАМ)" to listOf(
             "weekly", "digest", "collection", "compilation"
-        )
+        ),
+        "Книги" to listOf("books", "literature", "reading"),
+        "Кулинария" to listOf("cooking", "food", "recipes"),
+        "Культура" to listOf("culture", "art", "humanities"),
+        "История" to listOf("history", "humanities"),
+        "Питомцы" to listOf("pets", "animals", "care"),
+        "books" to listOf("books", "literature", "reading"),
+        "cooking" to listOf("cooking", "food", "recipes"),
+        "culture" to listOf("culture", "art", "humanities"),
+        "history" to listOf("history", "humanities"),
+        "pets" to listOf("pets", "animals", "care")
     )
 
     /**
@@ -126,6 +141,8 @@ object CategoryTagMapper {
      */
     fun mapToAppCategory(category4pda: String?): String {
         if (category4pda.isNullOrBlank()) return "general"
+        val normalized = category4pda.trim().lowercase()
+        if (normalized in APP_CATEGORIES) return normalized
 
         // Direct mapping
         CATEGORY_MAPPING[category4pda]?.let { return it }
@@ -153,6 +170,26 @@ object CategoryTagMapper {
             lower.contains("бизнес") || lower.contains("работа") ||
             lower.contains("финанс") || lower.contains("карьера") ||
             lower.contains("office") || lower.contains("profession") -> "business"
+
+            // Books
+            lower.contains("книг") || lower.contains("литератур") ||
+            lower.contains("books") || lower.contains("literature") -> "books"
+
+            // Cooking
+            lower.contains("кулинар") || lower.contains("кухн") ||
+            lower.contains("рецепт") || lower.contains("еда") ||
+            lower.contains("cooking") || lower.contains("food") -> "cooking"
+
+            // Pets
+            lower.contains("питом") || lower.contains("животн") ||
+            lower.contains("pets") || lower.contains("animal") -> "pets"
+
+            // History
+            lower.contains("истор") || lower.contains("history") -> "history"
+
+            // Culture
+            lower.contains("культур") || lower.contains("искусств") ||
+            lower.contains("culture") -> "culture"
 
             // Creative
             lower.contains("творч") || lower.contains("медиа") ||
@@ -239,7 +276,7 @@ object CategoryTagMapper {
      */
     fun isKnownCategory(categoryName: String?): Boolean {
         if (categoryName == null) return false
-        return CATEGORY_MAPPING.containsKey(categoryName)
+        return CATEGORY_MAPPING.containsKey(categoryName) || categoryName.trim().lowercase() in APP_CATEGORIES
     }
 
     /**

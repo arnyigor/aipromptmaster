@@ -35,6 +35,56 @@ class CatalogDatabaseSafetyTest {
         }
     }
 
+    @Test fun `category change updates same id and preserves favorite notes variables and local copies`() = runTest {
+        val directory = Files.createTempDirectory("catalog-category-change").toFile()
+        val db = Room.databaseBuilder<AppDatabase>(name = File(directory, "test.db").absolutePath)
+            .setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val dao = db.promptDao()
+            fun entity(id: String, category: String = "general", variables: String = "vars", local: Boolean = false, favorite: Boolean = false, notes: String = "", title: String = "Remote $id") =
+                PromptEntity(id = id, title = title, description = null, contentRu = "ru-$id", contentEn = "en-$id",
+                    variablesJson = variables, category = category, status = "active", isLocal = local,
+                    isFavorite = favorite, notes = notes)
+            dao.insertPrompts(listOf(
+                entity("r1", favorite = true, notes = "fav note"),
+                entity("r2"),
+            ))
+            dao.insertPrompts(listOf(
+                entity("r2", local = true, title = "My local edit", notes = "local note", favorite = true, variables = "local-vars"),
+                entity("personal", local = true, notes = "private", favorite = true, variables = "personal-vars", title = "Personal"),
+            ))
+
+            dao.syncCatalog(listOf(
+                entity("r1", category = "cooking", variables = "vars"),
+                entity("r2", category = "history", variables = "remote-vars"),
+            ), emptyList())
+
+            val rows = dao.getAllPrompts().associateBy { it.id }
+            assertEquals(3, rows.size)
+            val updated = assertNotNull(rows["r1"])
+            assertEquals("cooking", updated.category)
+            assertEquals(true, updated.isFavorite)
+            assertEquals("fav note", updated.notes)
+            assertEquals("vars", updated.variablesJson)
+
+            val edited = assertNotNull(rows["r2"])
+            assertEquals(true, edited.isLocal)
+            assertEquals("My local edit", edited.title)
+            assertEquals("general", edited.category)
+            assertEquals("local-vars", edited.variablesJson)
+            assertEquals("local note", edited.notes)
+            assertEquals(true, edited.isFavorite)
+
+            val kept = assertNotNull(rows["personal"])
+            assertEquals(true, kept.isLocal)
+            assertEquals("personal-vars", kept.variablesJson)
+            assertEquals("private", kept.notes)
+        } finally {
+            db.close()
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun `exported desktop schemas migrate without losing private data`() = runTest {
         for (version in 1..3) {
             val directory = Files.createTempDirectory("catalog-migration").toFile()

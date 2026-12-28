@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import com.arny.promptcontract.CatalogCategories
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -364,7 +365,7 @@ fun CategoryDropdown(
             .padding(bottom = 16.dp)
     ) {
         OutlinedTextField(
-            value = current,
+            value = CatalogCategories.displayName(current),
             onValueChange = {},
             readOnly = true,
             label = { Text("Категория") },
@@ -380,7 +381,7 @@ fun CategoryDropdown(
         ) {
             categories.forEach { cat ->
                 DropdownMenuItem(
-                    text = { Text(cat) },
+                    text = { Text(CatalogCategories.displayName(cat)) },
                     onClick = { onChange(cat); expanded = false })
             }
         }

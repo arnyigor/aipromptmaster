@@ -14,8 +14,10 @@ import com.arny.aiprompts.domain.usecase.DeletePromptUseCase
 import com.arny.aiprompts.domain.usecase.GetPromptsUseCase
 import com.arny.aiprompts.domain.usecase.ImportJsonUseCase
 import com.arny.aiprompts.domain.usecase.ToggleFavoriteUseCase
+import com.arny.aiprompts.presentation.ui.prompts.ALL_CATEGORIES
 import com.arny.aiprompts.presentation.ui.prompts.PromptsListState
 import com.arny.aiprompts.presentation.ui.prompts.SortOrder
+import com.arny.aiprompts.presentation.ui.prompts.categoryFilterOptions
 import com.benasher44.uuid.uuid4
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -96,7 +98,14 @@ class DefaultPromptListComponent(
             getPromptsUseCase.getPromptsFlow() // Используем ваш существующий метод
                 .collect { result ->
                     result.onSuccess { prompts ->
-                        _state.update { it.copy(allPrompts = prompts, isLoading = false) }
+                        val categories = categoryFilterOptions(prompts)
+                        _state.update {
+                            it.copy(
+                                allPrompts = prompts,
+                                availableCategories = categories,
+                                isLoading = false,
+                            )
+                        }
                         applyFiltersAndSorting() // Применяем фильтры к новым данным
                     }.onFailure { error ->
                         _state.update {
@@ -352,7 +361,7 @@ class DefaultPromptListComponent(
             // Вызываем suspend-метод из UseCase, который возвращает Result
             val result = getPromptsUseCase.search(
                 query = currentState.searchQuery,
-                category = if (currentState.selectedCategory == "Все категории") null else currentState.selectedCategory,
+                category = if (currentState.selectedCategory == ALL_CATEGORIES) null else currentState.selectedCategory,
                 status = if (currentState.isFavoritesOnly) "favorite" else null,
                 tags = emptyList(), // Добавим позже, если нужно
                 offset = currentPage * PAGE_SIZE,
@@ -403,7 +412,7 @@ class DefaultPromptListComponent(
         val filteredList = currentState.allPrompts.filter { prompt ->
             val favoriteMatch = if (currentState.isFavoritesOnly) prompt.isFavorite else true
             val categoryMatch =
-                currentState.selectedCategory == "Все категории" || prompt.category == currentState.selectedCategory
+                currentState.selectedCategory == ALL_CATEGORIES || prompt.category == currentState.selectedCategory
             val tagsMatch = if (currentState.selectedTags.isEmpty()) {
                 true
             } else {

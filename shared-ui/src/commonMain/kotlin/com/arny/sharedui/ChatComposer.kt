@@ -20,6 +20,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.arny.promptcontract.CatalogCategories
 
 /** Same touch and keyboard input for both hosts; attachment pickers remain platform actions. */
 @Composable
@@ -141,7 +142,7 @@ fun ChatComposer(
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     val subtitle = listOf(
-                                        item.category.takeIf { it.isNotBlank() },
+                                        item.category.takeIf { it.isNotBlank() }?.let(CatalogCategories::displayName),
                                         item.previewSnippet.takeIf { it.isNotBlank() }
                                     ).filterNotNull().joinToString(" · ")
                                     if (subtitle.isNotBlank()) {

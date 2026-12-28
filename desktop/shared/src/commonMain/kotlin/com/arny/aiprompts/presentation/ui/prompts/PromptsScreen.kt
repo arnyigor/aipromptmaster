@@ -44,6 +44,7 @@ fun PromptsScreen(
         state.currentPrompts.map {
             PromptCardUi(
                 it.id, it.title, it.description.orEmpty(), it.tags, it.isFavorite, it.id == state.selectedPromptId,
+                category = it.category,
                 hasVariables = it.wireDocument?.variables?.isNotEmpty() == true || it.variables.isNotEmpty(),
                 isBilingual = it.content?.ru?.isNotBlank() == true && it.content?.en?.isNotBlank() == true,
                 isLocalOrModified = it.isLocal ||
@@ -54,8 +55,8 @@ fun PromptsScreen(
     PromptBrowser(
         state = PromptBrowserUi(
             prompts = cards, query = state.searchQuery,
-            categories = state.availableCategories.filter { it != "Все категории" },
-            category = state.selectedCategory.takeUnless { it == "Все категории" },
+            categories = state.availableCategories.filter { it != ALL_CATEGORIES },
+            category = state.selectedCategory.takeUnless { it == ALL_CATEGORIES },
             sortOptions = state.availableSortOrders.map { it.title } + "Изменить направление",
             sort = state.selectedSortOrder.title, favoritesOnly = state.isFavoritesOnly,
             activeFacets = activeFacets,
@@ -65,7 +66,7 @@ fun PromptsScreen(
             activeFacets = if (facet in activeFacets) activeFacets - facet else activeFacets + facet
         },
         onQuery = component::onSearchQueryChanged,
-        onCategory = { component.onCategoryChanged(it ?: "Все категории") },
+        onCategory = { component.onCategoryChanged(it ?: ALL_CATEGORIES) },
         onOpen = component::onPromptClicked, onFavorite = component::onFavoriteClicked,
         onCreate = component::onAddPromptClicked,
         onFavoritesOnly = { component.onFavoritesToggleChanged(!state.isFavoritesOnly) },

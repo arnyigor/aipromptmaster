@@ -15,6 +15,7 @@ import com.arny.aiprompts.domain.model.RawPostData
 import com.arny.aiprompts.domain.system.SystemInteraction
 import com.arny.aiprompts.domain.usecase.ParseRawPostsUseCase
 import com.arny.aiprompts.domain.usecase.SavePromptsAsFilesUseCase
+import com.arny.promptcontract.CatalogCategories
 import com.benasher44.uuid.uuid4
 import io.ktor.client.*
 import io.ktor.client.call.*
@@ -97,11 +98,7 @@ class DefaultImporterComponent(
                     println("📁 Загружено ${categories.size} категорий из папки prompts.")
                 } else {
                     // Если категории не найдены, используем fallback
-                    val fallbackCategories = listOf(
-                        "business", "common_tasks", "creative", "education",
-                        "entertainment", "environment", "general", "healthcare",
-                        "legal", "marketing", "model_specific", "science", "technology"
-                    )
+                    val fallbackCategories = CatalogCategories.ALL
                     _state.update { it.copy(availableCategories = fallbackCategories) }
                     println("⚠️ Категории не найдены. Используем fallback категории.")
                 }
@@ -111,11 +108,7 @@ class DefaultImporterComponent(
                 _state.update {
                     if (it.availableCategories.isEmpty()) {
                         it.copy(
-                            availableCategories = listOf(
-                                "business", "common_tasks", "creative", "education",
-                                "entertainment", "environment", "general", "healthcare",
-                                "legal", "marketing", "model_specific", "science", "technology"
-                            )
+                            availableCategories = CatalogCategories.ALL
                         )
                     } else {
                         it
@@ -215,11 +208,7 @@ class DefaultImporterComponent(
                 println("📁 Загружено ${categories.size} категорий из папки prompts: ${categories.joinToString(", ")}")
             } else {
                 // Fallback: используем hardcoded категории
-                val fallbackCategories = listOf(
-                    "business", "common_tasks", "creative", "education",
-                    "entertainment", "environment", "general", "healthcare",
-                    "legal", "marketing", "model_specific", "science", "technology"
-                )
+                val fallbackCategories = CatalogCategories.ALL
 
                 _state.update {
                     it.copy(availableCategories = fallbackCategories)
@@ -229,11 +218,7 @@ class DefaultImporterComponent(
             }
         } catch (e: Exception) {
             // В случае ошибки используем fallback
-            val fallbackCategories = listOf(
-                "business", "common_tasks", "creative", "education",
-                "entertainment", "environment", "general", "healthcare",
-                "legal", "marketing", "model_specific", "science", "technology"
-            )
+            val fallbackCategories = CatalogCategories.ALL
 
             _state.update {
                 it.copy(availableCategories = fallbackCategories)

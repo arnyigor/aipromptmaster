@@ -80,6 +80,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arny.aipromptmaster.domain.models.Prompt
 import com.arny.aipromptmaster.ui.theme.AIPromptMasterComposeTheme
 import com.arny.aipromptmaster.ui.utils.asString
+import com.arny.promptcontract.CatalogCategories
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -228,7 +229,8 @@ fun PromptListScreenContent(
             canDelete = prompt.isLocal,
             hasVariables = prompt.wireDocument?.variables?.isNotEmpty() == true || prompt.variables.isNotEmpty(),
             isBilingual = prompt.content.ru.isNotBlank() && prompt.content.en.isNotBlank(),
-            isLocalOrModified = prompt.isLocal || prompt.modifiedAt.after(prompt.createdAt)
+            isLocalOrModified = prompt.isLocal || prompt.modifiedAt.after(prompt.createdAt),
+            category = prompt.category
         )
     } }
     com.arny.sharedui.PromptBrowser(
@@ -399,7 +401,7 @@ fun SearchAndFilterHeader(
                                         if (state.selectedCategory == category) null else category
                                     onIntent(PromptListIntent.SelectCategory(newCategory))
                                 },
-                                label = { Text(category) },
+                                label = { Text(CatalogCategories.displayName(category)) },
                                 leadingIcon = if (state.selectedCategory == category) {
                                     { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }
                                 } else null

@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.arny.promptcontract.CatalogCategories
 
 sealed interface CommandPaletteItem {
     val id: String
@@ -402,7 +403,10 @@ private fun CommandPaletteRow(
                                 )
                             }
                         }
-                        val subtitle = listOf(item.category.takeIf { it.isNotBlank() }, item.previewSnippet.takeIf { it.isNotBlank() })
+                        val subtitle = listOf(
+                            item.category.takeIf { it.isNotBlank() }?.let(CatalogCategories::displayName),
+                            item.previewSnippet.takeIf { it.isNotBlank() }
+                        )
                             .filterNotNull()
                             .joinToString(" · ")
                         if (subtitle.isNotBlank()) {

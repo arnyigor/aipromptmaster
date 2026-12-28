@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arny.aiprompts.presentation.screens.PromptListComponent
+import com.arny.promptcontract.CatalogCategories
 
 @Composable
 fun FilterPanel(state: PromptsListState, component: PromptListComponent) {
@@ -55,11 +56,23 @@ fun FilterPanel(state: PromptsListState, component: PromptListComponent) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box {
                     AssistChip(onClick = { categoryMenu = true }, label = {
-                        Text(state.selectedCategory, modifier = Modifier.widthIn(max = 180.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            if (state.selectedCategory == ALL_CATEGORIES) ALL_CATEGORIES
+                            else CatalogCategories.displayName(state.selectedCategory),
+                            modifier = Modifier.widthIn(max = 180.dp), maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
                     }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, Modifier.size(18.dp)) })
                     DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
                         state.availableCategories.forEach { category ->
-                            DropdownMenuItem(text = { Text(category) }, onClick = { component.onCategoryChanged(category); categoryMenu = false })
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (category == ALL_CATEGORIES) ALL_CATEGORIES
+                                        else CatalogCategories.displayName(category)
+                                    )
+                                },
+                                onClick = { component.onCategoryChanged(category); categoryMenu = false }
+                            )
                         }
                     }
                 }
