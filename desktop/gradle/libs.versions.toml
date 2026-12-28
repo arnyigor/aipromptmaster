@@ -1,3 +1,9 @@
+# Desktop (:shared, :desktopApp, :prompt-contract JVM, :shared-ui Desktop) toolchain catalog:
+# AGP 8.9.1, Kotlin 2.1.0, Room 2.7.2, JUnit 5.
+# Kept separate from ../gradle/libs.versions.toml on purpose: the root Android build uses
+# AGP 8.13.1, Kotlin 2.1.10, Room 2.6.1 and JUnit 4.
+# Artifact versions present in both catalogs must stay in sync
+# (e.g. material-icons-extended 1.7.3, kotlinx-serialization-json 1.7.3, kotlinx-datetime 0.7.1).
 [versions]
 android-compileSdk = "36"
 android-minSdk = "24"

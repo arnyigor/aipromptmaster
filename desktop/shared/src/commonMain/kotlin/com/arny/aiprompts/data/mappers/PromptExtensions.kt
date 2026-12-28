@@ -44,7 +44,11 @@ fun Prompt.toEntity(): PromptEntity = PromptEntity(
 // Entity -> Domain
 fun PromptEntity.toDomain(): Prompt {
     // Decode the storage envelope once per row: list rendering maps hundreds of rows per emission.
-    val stored = com.arny.promptcontract.PromptStorage.decode(variablesJson)
+    // Malformed legacy rows must not crash the list: log the row id and render with empty variables.
+    val stored = com.arny.promptcontract.PromptStorage.decodeOrNull(variablesJson) ?: run {
+        println("⚠️ [PromptStorage] Invalid variables_json for prompt '$id'; using empty variables")
+        com.arny.promptcontract.StoredPromptData()
+    }
     return Prompt(
         variables = stored.variables,
         wireDocument = stored.document,

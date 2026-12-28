@@ -112,8 +112,8 @@ class DatabaseMigrationTest {
         }
     }
 
-    @Test fun migrationFrom4To8PreservesPersonalPromptAndFavorite() {
-        val name = "migration-test-4-8"
+    @Test fun migrationFrom4ToLatestPreservesPersonalPromptAndFavorite() {
+        val name = "migration-test-4-latest"
         helper.createDatabase(name, 4).apply {
             execSQL("""
                 INSERT INTO prompts (_id,title,description,content_ru,content_en,variables_json,
@@ -124,9 +124,10 @@ class DatabaseMigrationTest {
             """.trimIndent())
             close()
         }
-        helper.runMigrationsAndValidate(name, 9, true,
+        helper.runMigrationsAndValidate(name, 10, true,
             AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6,
-            AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9
+            AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9,
+            AppDatabase.MIGRATION_9_10
         ).use { db ->
             db.query("SELECT content_en,is_local,is_favorite,notes FROM prompts WHERE _id='personal'").use { cursor ->
                 check(cursor.moveToFirst())

@@ -29,4 +29,17 @@ object PromptStorage {
             StoredPromptData(variables = json.decodeFromString<Map<String, String>>(source))
         }
     }
+
+    /** Safe read for local DB rows: null means the stored payload is not a valid storage envelope. */
+    fun decodeOrNull(source: String?): StoredPromptData? {
+        if (source.isNullOrBlank()) return null
+        return try {
+            decode(source)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Safe read that always yields a value; malformed rows render with empty variables and no wire document. */
+    fun decodeLenient(source: String?): StoredPromptData = decodeOrNull(source) ?: StoredPromptData()
 }

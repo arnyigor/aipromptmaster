@@ -11,8 +11,11 @@ import com.arny.aipromptmaster.domain.models.DomainVariantId
 import com.arny.aipromptmaster.domain.models.Prompt
 import com.arny.aipromptmaster.domain.models.PromptContent
 import com.arny.aipromptmaster.domain.models.PromptMetadata
+import com.arny.promptcontract.PromptStorage
+import com.arny.promptcontract.StoredPromptData
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import timber.log.Timber
 import java.util.UUID
 
 val jsonParser = Json {
@@ -47,7 +50,11 @@ fun Prompt.toEntity(): PromptEntity = PromptEntity(
 
 fun PromptEntity.toDomain(): Prompt {
     // Decode the storage envelope once per row: list rendering maps hundreds of rows per emission.
-    val stored = com.arny.promptcontract.PromptStorage.decode(variablesJson)
+    // Malformed legacy rows must not crash the list: log the row id and render with empty variables.
+    val stored = PromptStorage.decodeOrNull(variablesJson) ?: run {
+        Timber.w("Invalid prompt storage data for id=%s; using empty variables", id)
+        StoredPromptData()
+    }
     return Prompt(
         variables = stored.variables,
         wireDocument = stored.document,

@@ -58,6 +58,12 @@ jobs:
           java-version: '17'
           cache: gradle
       - run: chmod +x gradlew
+      - name: Forbid destructive migrations
+        run: |
+          if grep -rn "fallbackToDestructiveMigration" app/src desktop/shared/src; then
+            echo "::error::fallbackToDestructiveMigration is forbidden"
+            exit 1
+          fi
       - name: Quality gate on selected source
         run: ./gradlew :prompt-contract:jvmTest :app:testDebugUnitTest :app:lintDebug :shared-ui:lintDebug --console=plain
       - name: Restore existing signing key

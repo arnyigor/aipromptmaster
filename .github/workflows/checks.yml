@@ -20,6 +20,12 @@ jobs:
           java-version: '17'
           cache: gradle
       - run: chmod +x gradlew
+      - name: Forbid destructive migrations
+        run: |
+          if grep -rn "fallbackToDestructiveMigration" app/src desktop/shared/src; then
+            echo "::error::fallbackToDestructiveMigration is forbidden"
+            exit 1
+          fi
       - run: ./gradlew :prompt-contract:jvmTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain
       - uses: actions/upload-artifact@v4
         with:

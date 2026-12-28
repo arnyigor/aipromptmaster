@@ -122,3 +122,12 @@
 - Чат через OpenRouter с мобильной сети и эмулятора получает `403 Access denied by security policy` (Cloudflare) — это сеть, а не код. Локальный OpenAI-совместимый сервер работает.
 - Байтовый прогресс синхронизации невозможен без `Content-Length`.
 - Reasoning не передаётся в контекст следующего запроса (по замыслу).
+
+## Релиз v2.1.0 (2026-12-28)
+
+- Ветка `codex/unify-android-desktop` влита в `master` (`a2ac06b42688626934fb18bc424ef2c8b80df5ef`); ветка каталога `codex/catalog-cleanup` влита в `master` репозитория `aiprompts` (`95ea6b5`). Лишние ветки удалены; 4 старые ветки с уникальными коммитами сохранены бандлом `G:/Android/ProjectArchives/2026-12-28-unmerged-branches/`.
+- Тег `v2.1.0` на `a2ac06b`; GitHub Release `v2.1.0` (Latest) опубликован. APK: `versionName 2.1.0`, `versionCode 20100`, SHA-256 `88e16e211710b0412105387f091da99d416c0c0c276183e862b9e74d219786ed`, сертификат `f8485c5be4e36086dee1f3663dd3354189e395a9fd408378474a34f9474f26a8` (совпадает с 2.0.0).
+- `Application checks` на `master` зелёный (Android + Desktop); release workflow для `verify_only` и тега `v2.1.0` завершились успешно.
+- Живой апгрейд на Android 12 эмуляторе: опубликованный 2.0.0 (`sha256 fc7b6e93804509d2a890d111ef9365e0cc3768a594c08a5ba53bebf4998db1d9`) → засеянная БД v6 → `adb install -r` релизного 2.1.0: `user_version 6 → 10`, процесс жив, FATAL нет. Сохранены личный промпт (`notes`, `is_favorite`, `variables_json`), диалог с `systemPrompt`, сообщение с `model_id`, избранная модель (`providerId` нормализован в `openrouter`). Каталог пересинхронизирован: 932 + 1 личный = 933 записи.
+- Instrumentation на Android 12: 20 тестов прошли, включая `DatabaseMigrationTest`; путь 4 → 10 теперь проверяется явно.
+- P1 после релиза: `version.properties` → 2.1.0, удалён мёртвый Maven-репозиторий `maven.pkg.jetbrains.space`, в `checks.yml` и `release.yml` добавлен статический запрет `fallbackToDestructiveMigration`, в `PromptStorage` добавлены `decodeOrNull`/`decodeLenient` для чтения локальной БД (строгий `decode` сохранён для каталога).
