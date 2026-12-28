@@ -7,6 +7,7 @@ import com.arny.aipromptmaster.domain.models.Prompt
 import com.arny.aipromptmaster.domain.models.SyncStatus
 import com.arny.aipromptmaster.domain.models.strings.StringHolder
 import com.arny.aipromptmaster.domain.repositories.IPromptSynchronizer
+import com.arny.promptcontract.CatalogCategories
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -125,7 +126,6 @@ class PromptListViewModel(
     val effect = _effect.receiveAsFlow()
 
     init {
-        loadFilters()
         viewModelScope.launch { promptSynchronizer.synchronize() }
     }
 
@@ -240,14 +240,6 @@ class PromptListViewModel(
         }
     }
 
-    private fun loadFilters() {
-        viewModelScope.launch {
-            val categories = interactor.getUniqueCategories()
-            val tags = interactor.getUniqueTags()
-            _filtersState.update { it.copy(availableCategories = categories, availableTags = tags) }
-        }
-    }
-
     private fun sendEffect(effect: PromptListEffect) {
         viewModelScope.launch { _effect.send(effect) }
     }
@@ -260,8 +252,24 @@ class PromptListViewModel(
         val sorted = getSortedPrompts(getFilteredPrompts(allPrompts, filters), filters.sortOrder)
         filters.copy(
             prompts = sorted,
+            availableCategories = promptCategoryOptions(allPrompts),
+            availableTags = promptTagOptions(allPrompts),
             isSyncing = syncStatus is SyncStatus.InProgress,
             syncErrorMessage = if (syncStatus is SyncStatus.Error) StringHolder.Text("Sync Error") else null
         )
     }
 }
+
+internal fun promptCategoryOptions(prompts: List<Prompt>): List<String> = prompts
+    .mapNotNull { it.category.trim().takeIf(String::isNotEmpty) }
+    .distinct()
+    .sortedWith(compareBy<String> { CatalogCategories.displayName(it) }.thenBy { it })
+
+internal fun promptTagOptions(prompts: List<Prompt>): List<String> = prompts
+    .asSequence()
+    .flatMap { it.tags.asSequence() }
+    .map(String::trim)
+    .filter(String::isNotEmpty)
+    .distinct()
+    .sorted()
+    .toList()

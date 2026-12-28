@@ -9,6 +9,8 @@ import com.arny.aipromptmaster.domain.repositories.IPromptSynchronizer
 import com.arny.aipromptmaster.domain.repositories.SyncResult
 import com.arny.aipromptmaster.ui.screens.prompts.PromptListUiState
 import com.arny.aipromptmaster.ui.screens.prompts.PromptListViewModel
+import com.arny.aipromptmaster.ui.screens.prompts.promptCategoryOptions
+import com.arny.aipromptmaster.ui.screens.prompts.promptTagOptions
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -73,6 +75,12 @@ class PromptListFiltersTest {
     private fun PromptListViewModel.sort(list: List<Prompt>, order: String): List<Prompt> =
         @Suppress("UNCHECKED_CAST")
         (sortMethod.invoke(this, list, order) as List<Prompt>)
+
+    @Test
+    fun `available categories and tags are derived from loaded prompts`() {
+        assertEquals(listOf("dev", "misc", "smm"), promptCategoryOptions(prompts))
+        assertEquals(listOf("code", "debug", "text"), promptTagOptions(prompts))
+    }
 
     @Test
     fun `changing sort order keeps the same set of prompt ids`() = runTest {

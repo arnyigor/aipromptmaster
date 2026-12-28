@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -156,6 +157,10 @@ private fun PromptBrowserFilters(
 ) {
     var sortOpen by remember { mutableStateOf(false) }
     var categoryOpen by remember { mutableStateOf(false) }
+    val filterRowState = rememberLazyListState()
+    LaunchedEffect(state.categories) {
+        if (state.categories.isNotEmpty()) filterRowState.scrollToItem(0)
+    }
     // Теги скрыты за кнопкой: постоянная лента тегов отнимала место у списка.
     var tagsOpen by remember { mutableStateOf(false) }
     // Keep the typed text local: the host echoes it back asynchronously, and a stale echo must never
@@ -192,7 +197,7 @@ private fun PromptBrowserFilters(
                 }
             },
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(state = filterRowState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.categories.isNotEmpty()) item("category") {
                 Box {
                     AssistChip(onClick = { categoryOpen = true }, label = {
